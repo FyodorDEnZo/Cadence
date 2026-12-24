@@ -21,7 +21,7 @@
   <a href="#privacy">Privacy</a>
 </p>
 
-<p align="center"><img src="docs/preview.gif" alt="Cadence showing animated lyrics on the Mac lock screen" width="720"><br><sub><a href="https://fyodordenzo.github.io/Cadence/preview.mp4">Watch the full-quality video</a></sub></p>
+<p align="center"><a href="https://fyodordenzo.github.io/Cadence/preview.mp4"><img src="docs/preview.gif" alt="Cadence showing animated lyrics on the Mac lock screen" width="720"></a><br><sub><a href="https://fyodordenzo.github.io/Cadence/preview.mp4">▶ Watch the full video with sound</a></sub></p>
 
 ---
 
