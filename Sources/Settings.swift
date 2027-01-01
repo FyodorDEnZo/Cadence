@@ -99,7 +99,7 @@ struct SettingsView: View {
                         Button("Tap to sync this song…") {
                             DistributedNotificationCenter.default().post(name: .init("local.cadence.tapsync"), object: nil)
                         }
-                        if timing.tappedIDs.contains(id) {
+                        if timing.isTapped(id) {
                             Button("Remove my tapped timing") {
                                 timing.removeTapped(id)
                                 player.reloadLyrics()

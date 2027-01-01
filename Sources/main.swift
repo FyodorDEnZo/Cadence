@@ -529,7 +529,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     entry.title = nudge == 0 ? "Reset This Song" : String(format: "Reset This Song (now %+.2f s)", nudge)
                     entry.isHidden = nudge == 0
                 }
-                if entry.action == #selector(removeTapped) { entry.isHidden = !SongTiming.shared.tappedIDs.contains(id) }
+                if entry.action == #selector(removeTapped) { entry.isHidden = !SongTiming.shared.isTapped(id) }
                 if entry.action == #selector(openTapSync) || entry.action == #selector(openTapSyncWords) {
                     entry.isEnabled = !player.lyrics.isEmpty
                 }

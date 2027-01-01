@@ -11,7 +11,9 @@ final class SongTiming: ObservableObject {
     @Published private(set) var offsets: [String: Double] {
         didSet { UserDefaults.standard.set(offsets, forKey: "songOffsets") }
     }
-    @Published private(set) var tappedIDs: Set<String> = []
+    /// Stored as file names, not song ids: ids are mapped to file names lossily (':' and '/' both become '_'),
+    /// so rebuilding ids from names misreads ids that already contain an underscore.
+    @Published private(set) var tappedFiles: Set<String> = []
 
     private let folder: URL = {
         let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -23,7 +25,7 @@ final class SongTiming: ObservableObject {
     private init() {
         offsets = UserDefaults.standard.dictionary(forKey: "songOffsets") as? [String: Double] ?? [:]
         let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        tappedIDs = Set(files.filter { $0.hasSuffix(".lrc") }.map { Self.id(fromFile: $0) })
+        tappedFiles = Set(files.filter { $0.hasSuffix(".lrc") })
     }
 
     func offset(_ id: String?) -> Double {
@@ -42,18 +44,25 @@ final class SongTiming: ObservableObject {
     /// Whether you've fixed this song by hand.
     func isManual(_ id: String?) -> Bool {
         guard let id else { return false }
-        return offsets[id] != nil || tappedIDs.contains(id)
+        return offsets[id] != nil || isTapped(id)
+    }
+
+    /// Whether this song has tapped timing. Comparing through the file name always works, where recovering the id
+    /// from the name cannot.
+    func isTapped(_ id: String?) -> Bool {
+        guard let id else { return false }
+        return tappedFiles.contains(Self.fileName(id))
     }
 
     // Tapped lyrics, one LRC file per song.
 
-    private func file(_ id: String) -> URL {
-        folder.appendingPathComponent(id.replacingOccurrences(of: ":", with: "_")
-            .replacingOccurrences(of: "/", with: "_") + ".lrc")
+    private static func fileName(_ id: String) -> String {
+        id.replacingOccurrences(of: ":", with: "_")
+            .replacingOccurrences(of: "/", with: "_") + ".lrc"
     }
 
-    private static func id(fromFile name: String) -> String {
-        String(name.dropLast(4)).replacingOccurrences(of: "_", with: ":")
+    private func file(_ id: String) -> URL {
+        folder.appendingPathComponent(Self.fileName(id))
     }
 
     func tapped(_ id: String) -> String? {
@@ -62,14 +71,14 @@ final class SongTiming: ObservableObject {
 
     func saveTapped(_ lrc: String, for id: String) {
         try? lrc.write(to: file(id), atomically: true, encoding: .utf8)
-        tappedIDs.insert(id)
+        tappedFiles.insert(Self.fileName(id))
         offsets[id] = nil  // the taps already include any nudge
         Log.write("tap-sync saved for \(id)")
     }
 
     func removeTapped(_ id: String) {
         try? FileManager.default.removeItem(at: file(id))
-        tappedIDs.remove(id)
+        tappedFiles.remove(Self.fileName(id))
     }
 }
 
