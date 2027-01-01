@@ -53,10 +53,21 @@ let words = """
     return renderer.nsImage!
 }
 
-@MainActor func picture<V: View>(_ view: V, _ size: CGSize, _ scale: CGFloat = 1) -> Data? {
+@MainActor func picture<V: View>(_ view: V, _ size: CGSize, _ scale: CGFloat = 1) -> CGImage? {
     let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
     renderer.scale = scale
-    return renderer.cgImage.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+    return renderer.cgImage
+}
+
+/// A whole window with its real controls, which ImageRenderer can't draw.
+@MainActor func window<V: View>(_ view: V, to file: URL) {
+    let host = NSHostingView(rootView: view)
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView = host
+    RunLoop.main.run(until: Date() + 1.5)
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+    host.cacheDisplay(in: host.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: file)
 }
 
 if let at = args.firstIndex(of: "--pictures") {
@@ -72,8 +83,9 @@ if let at = args.firstIndex(of: "--pictures") {
             for (k, time) in [12.9, 14.22, 16.4].enumerated() {
                 player.pretend(song("test:1", "Lanterns"), LRC.parse(words), at: time, artwork: art)
                 let begun = Date()
-                let data = picture(ClipStage(mark: false), CGSize(width: 1440, height: 900), 0.5)
-                let ms = Date().timeIntervalSince(begun) * 1000
+                let image = picture(ClipStage(mark: false), CGSize(width: 1440, height: 900), 0.5)
+                let ms = Date().timeIntervalSince(begun) * 1000  // the drawing alone: saving a PNG takes longer
+                let data = image.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
                 try? data?.write(to: folder.appendingPathComponent("\(name)-\(k).png"))
                 print("\(name) \(time) s: \(Int(ms)) ms")
             }
@@ -92,11 +104,10 @@ if let at = args.firstIndex(of: "--pictures") {
                     .write(to: folder.appendingPathComponent("card-\(file)-\(ProcessInfo.processInfo.processIdentifier).png"))
             }
         }
-        for page in 0...1 {
-            let view = page == 0 ? AnyView(WelcomeDemo(look: Style.shared.v)) : AnyView(LyricCardView(model: LyricCardModel()))
-            try? picture(view, page == 0 ? CGSize(width: 504, height: 190) : CGSize(width: 741, height: 600))?
-                .write(to: folder.appendingPathComponent("view-\(page).png"))
-        }
+        let card = LyricCardModel()
+        card.refresh()
+        window(LyricCardView(model: card), to: folder.appendingPathComponent("window-card.png"))
+        window(WelcomeView(preview: {}, iconVisible: { true }, done: {}), to: folder.appendingPathComponent("window-welcome.png"))
     }
     UserDefaults.standard.removePersistentDomain(forName: domain)
     exit(0)
