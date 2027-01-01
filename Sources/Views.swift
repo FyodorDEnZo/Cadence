@@ -84,7 +84,7 @@ struct WordView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let size = self.size ?? (isStage ? s.stageFontSize * 0.5 : s.fontSize)
         let string = s.display(word.text)
         let base = Text(string).font(s.font(size: size)).tracking(s.tracking)
@@ -421,7 +421,7 @@ struct LineView: View {
     @ObservedObject private var style = Style.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let size = isStage ? s.stageFontSize * 0.5 : s.fontSize
         Group {
             if line.words.isEmpty {
@@ -499,7 +499,7 @@ struct LyricsView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let lines = player.lyrics
         let index = lines.lastIndex { $0.start <= time } ?? -1
         VStack(alignment: s.horizontal, spacing: s.lineSpacing) {
@@ -532,7 +532,7 @@ struct StageBackground: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let colors = player.palette.map {
             Color(nsColor: $0.blended(withFraction: s.backgroundDarkness, of: .black) ?? $0)
         }
@@ -573,7 +573,7 @@ struct EdgeGlow: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let (first, second) = s.edgeColors(player.palette)
         let seconds = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 9000)
         // Soft edges come from gradient fades rather than a blur, which is far cheaper per frame.
@@ -610,7 +610,7 @@ struct DesktopEdgeGlow: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let visible = s.edgeGlow && s.edgeDesktop && player.isPlaying && !player.locked && !player.previewing
             && !player.idleShowing && !player.paused
         TimelineView(.animation(minimumInterval: 1 / power.backdropFPS, paused: !visible)) { context in
@@ -649,7 +649,7 @@ struct StageClock: View {
     @ObservedObject private var style = Style.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         VStack(spacing: 2) {
             Text(date, format: .dateTime.weekday(.wide).day().month(.wide))
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
@@ -683,7 +683,7 @@ struct StageBackdrop: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let visible = clip || (wallpaper ? player.wallpaperVisible(s, screen: screen) : player.stageVisible(s))
         // The wallpaper runs all the time, so on battery it drops to 15 frames a second.
         let fps = wallpaper && power.saving ? 15 : power.backdropFPS
@@ -723,7 +723,7 @@ struct StageDepth: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let visible = (clip || (wallpaper ? player.wallpaperVisible(s, screen: screen) : player.stageVisible(s))) && s.depth && s.depthOverLyrics == overLyrics
             && StyleValues.wallpapers.contains(s.stageBackground)
         TimelineView(.animation(minimumInterval: 1 / power.backdropFPS, paused: !visible)) { context in
@@ -748,7 +748,7 @@ struct StageView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let visible = clip || (wallpaper ? player.wallpaperVisible(s, screen: screen) : player.stageVisible(s))
         // Other displays can have a lyric style of their own.
         let layout = screen > 0 && s.secondLayout != "same" ? s.secondLayout : s.stageLayout
@@ -837,7 +837,7 @@ struct OverlayBackground: View {
     @ObservedObject private var style = Style.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         switch s.background {
         case "blur":
@@ -865,7 +865,7 @@ struct OverlayView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let visible = s.showOnDesktop && player.isPlaying && !player.locked && !player.previewing && !player.idleShowing
             && !player.paused
         TimelineView(.animation(paused: !visible)) { context in

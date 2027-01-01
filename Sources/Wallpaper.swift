@@ -16,12 +16,12 @@ struct WallpaperBackground: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let t = date.timeIntervalSinceReferenceDate
         let kick = s.beatZoom ? player.kick(at: time, date: date) : 0
         let direction = direct(s.stageBackground, time, date)
         // Each new line punches in a little; a scene cut punches in hard.
-        let pulse = min(1.4, kick + 0.35 * direction.line + direction.cut)
+        let pulse = CalmMotion.shared.on ? 0 : min(1.4, kick + 0.35 * direction.line + direction.cut)
         if foreground {
             let mono = direction.scene == "mono"
             let cutout = direction.scene == "duotone" ? player.duotoneCutout
@@ -49,7 +49,7 @@ struct WallpaperBackground: View {
                     // The generated visuals are made to be seen at full strength, so they're barely darkened.
                     let visual = Visuals.tags.contains(direction.scene)
                     // Paper-light scenes are meant to stay light.
-                    let light = ["silk", "ink", "contours", "clockwork"].contains(direction.scene)
+                    let light = ["silk", "ink", "contours", "clockwork", "cutpaper"].contains(direction.scene)
                     Color.black.opacity(light ? 0 : (0.1 + s.backgroundDarkness * 0.65) * (visual ? 0.25 : 1))
                     // White flash on a scene cut, like a hard edit.
                     Color.white.opacity(direction.cut * 0.35).blendMode(.plusLighter)
@@ -99,7 +99,7 @@ struct WallpaperBackground: View {
     private func intensified(_ s: StyleValues, _ chorus: Bool) -> StyleValues {
         var s = s
         if Power.shared.saving { s.rgbSplit = false }
-        guard chorus else { return s }
+        guard chorus, !CalmMotion.shared.on else { return s }
         s.motion = min(1, s.motion * 1.5 + 0.1)
         s.rgbSplit = !Power.shared.saving
         return s
@@ -364,7 +364,7 @@ struct StageEffects: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let t = date.timeIntervalSinceReferenceDate
         let _ = BeatClock.shared.update(date: date, time: time)
         let travel = BeatClock.shared.travel(at: date)

@@ -120,6 +120,16 @@ struct VisualLook {
         "glassswirl": VisualLook(main: .white, other: .white.opacity(0.9), box: hexColor(0x1A2A5A, 0.85), x: 0.2),
         "gravitywell": VisualLook(layout: "bigword", main: .white, glow: hexColor(0x6AA8FF), mainScale: 1.0, x: 0.5,
                                   showNext: false),
+        "dreamblur": VisualLook(layout: "softblur", family: "Manrope", weight: "semibold", main: .white, glow: .white,
+                                mainScale: 0.72, otherScale: 0.3, centered: true),
+        "camcorder": VisualLook(layout: "afterglow", family: "Helvetica Neue", weight: "bold", main: hexColor(0xFFF3A6),
+                                glow: hexColor(0xFFD84A), mainScale: 0.6, otherScale: 0.3, centered: true),
+        "filmroll": VisualLook(layout: "editorial", family: "Manrope", weight: "medium", main: hexColor(0xFFE3B8),
+                               other: hexColor(0xFFF8EC), mainScale: 0.8, otherScale: 0.3, centered: true),
+        "halftone": VisualLook(layout: "bigword", family: "Anton", weight: "regular", main: .white,
+                               other: .white, mainScale: 1.25, otherScale: 0.3, x: 0.5),
+        "cutpaper": VisualLook(layout: "collage", family: "Archivo Black", weight: "bold", main: .white,
+                               mainScale: 0.72, otherScale: 0.3, centered: true),
         "woodgrain": VisualLook(layout: "tape", weight: "black", main: hexColor(0xFFF3DE), other: hexColor(0xFFF3DE, 0.85),
                                 tape: hexColor(0x2A170A, 0.85), mainScale: 0.75, otherScale: 0.3, x: 0.5),
     ]
@@ -221,7 +231,7 @@ struct VisualLyricsView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let layout = layoutOverride ?? s.stageLayout
         let look = VisualLook.resolve(s, layout: layout, time: time, date: date, screen: screen, palette: player.palette)
         let kick = s.beatZoom ? min(player.kick(at: time, date: date), 1.2) : 0
@@ -238,7 +248,17 @@ struct VisualLyricsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .opacity(lineFade(player, time))
     }
+}
+
+/// Fades the last word out before a long gap, which currentLine would otherwise cut off dead.
+func lineFade(_ player: NowPlaying, _ time: Double) -> Double {
+    let words = player.words
+    guard let index = words.lastIndex(where: { $0.start <= time }) else { return 1 }
+    let untilNext = index + 1 < words.count ? words[index + 1].start - words[index].end : .infinity
+    guard untilNext > 4.5 else { return 1 }
+    return clamp01((3 - (time - words[index].end)) / 0.7)
 }
 
 /// The word being sung and where its line starts and ends, or nil in a long instrumental gap.
@@ -269,7 +289,7 @@ struct ColumnLyricsView: View {
     private static let maxRows = 7
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let size = base
         let current = currentLine(player, time)
         let index = current?.index ?? -1
@@ -358,7 +378,7 @@ struct BigWordView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let words = player.words
         let size = base * look.mainScale
         GeometryReader { geo in
@@ -455,7 +475,7 @@ struct TapeWordView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let words = player.words
         GeometryReader { geo in
             if let current = currentLine(player, time) {

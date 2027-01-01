@@ -42,6 +42,11 @@ enum Visuals {
         ("glassswirl", "Glass Swirl — ribbons of glass spiralling in"),
         ("gravitywell", "Gravity Well — light spiralling into a well"),
         ("woodgrain", "Wood Grain — polished rings and knots"),
+        ("dreamblur", "Dream Blur — the cover out of focus, lights drifting up"),
+        ("camcorder", "Camcorder — the cover on an old tape camera"),
+        ("filmroll", "Film Roll — frames of the cover sliding past on film"),
+        ("halftone", "Halftone — the cover printed in dots"),
+        ("cutpaper", "Cut Paper — a scrapbook of torn paper and tape"),
     ]
 
     static let tags = Set(kinds.map(\.tag))
@@ -69,7 +74,7 @@ enum Visuals {
                                 "hill", "city", "smear", "silk", "shoal", "warp", "terraces", "ringed", "ink",
                                 "wiresea", "sunset", "lattice", "paperbird", "northern", "helix", "freefall",
                                 "glassswirl", "dunes", "lighthall", "canyon", "gravitywell", "tvwall", "lagoon",
-                                "woodgrain", "clockwork"]
+                                "woodgrain", "clockwork", "dreamblur", "halftone", "filmroll", "camcorder", "cutpaper"]
 
     /// The visual showing on screen `screen` at `date`, and how freshly it cut in (1 at the cut, more on a drop,
     /// decaying), or nil when the background isn't one of these.
@@ -287,6 +292,11 @@ struct VisualScene: View {
             case "glassswirl": Canvas { ctx, size in glassSwirl(&ctx, size) }
             case "gravitywell": Canvas { ctx, size in gravityWell(&ctx, size) }
             case "woodgrain": Canvas { ctx, size in woodGrain(&ctx, size) }
+            case "dreamblur": dreamBlur
+            case "camcorder": camcorder
+            case "filmroll": filmRoll
+            case "halftone": Canvas { ctx, size in halftone(&ctx, size) }
+            case "cutpaper": Canvas { ctx, size in cutPaper(&ctx, size) }
             default: Canvas { ctx, size in sunset(&ctx, size) }
             }
         }

@@ -114,7 +114,7 @@ struct StackWord: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let sizes = [0.42, 0.6, 0.8, 1.0]
         let size = s.stageFontSize * sizes[Int(noise(index, 1) * Double(sizes.count))]
         let string = s.display(word.text)
@@ -213,7 +213,7 @@ struct WordStackView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let words = player.words
         let index = words.lastIndex { $0.start <= time } ?? -1
         let from = max(0, index - 2)

@@ -212,7 +212,8 @@ extension StyleValues {
                                           "gallery", "billboard", "crt", "galaxy", "ocean", "mountains", "highway", "neonwall", "aquarium", "forest", "coderain", "newspaper",
                                           "nebula", "voxel", "vortex", "chrome", "dotsphere", "hill", "smear", "sunset", "visualmix",
                                           "contours", "molten", "terraces", "silk", "ink", "tunnel", "wiresea", "city", "ringed", "shoal", "warp",
-                                          "paperbird", "freefall", "lighthall", "tvwall", "lattice", "northern", "dunes", "lagoon", "canyon", "helix", "clockwork", "glassswirl", "gravitywell", "woodgrain"]
+                                          "paperbird", "freefall", "lighthall", "tvwall", "lattice", "northern", "dunes", "lagoon", "canyon", "helix", "clockwork", "glassswirl", "gravitywell", "woodgrain",
+                                          "dreamblur", "camcorder", "filmroll", "halftone", "cutpaper"]
 
     /// Backgrounds that no longer exist, for settings and saved presets from older builds.
     func withoutRetiredBackground() -> StyleValues {

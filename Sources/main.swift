@@ -124,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var edgeGlow: EdgeGlowWindow?
     private var wallpapers: [WallpaperWindow] = []
     private var lyricsEditor: LyricsEditorWindow?
+    private var lyricCard: LyricCardWindow?
     private var settings: NSWindow?
     private let welcome = Welcome()
     private var welcomedAtLaunch = false
@@ -162,6 +163,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.youTubeSetup()
         }
         buildWindows()
+        if let problem = LockScreen.problem {
+            Log.write("lock screen unavailable on macOS \(ProcessInfo.processInfo.operatingSystemVersionString): \(problem)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.explainLockScreenOnce() }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(buildWindows),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
 
@@ -234,6 +239,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         distributed.addObserver(forName: .init("local.cadence.settings"), object: nil, queue: .main) { [weak self] _ in
             self?.openSettings()
         }
+        distributed.addObserver(forName: .init("local.cadence.card"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.openLyricCard() }
+        }
         // And record a clip: object "vertical", "square" or "wide".
         distributed.addObserver(forName: .init("local.cadence.clip"), object: nil, queue: .main) { [weak self] note in
             let format = ClipFormat(rawValue: note.object as? String ?? "") ?? .vertical
@@ -270,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateKeepAwake() {
         let s = style.v
         let wanted = s.keepAwake && s.showOnLockScreen && player.isPlaying && player.locked && !player.paused
+            && LockScreen.available
         if wanted && sleepAssertion == 0 {
             IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
                                         IOPMAssertionLevel(kIOPMAssertionLevelOn),
@@ -341,6 +350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Shows the lock-screen view on the desktop for 10 seconds so it can be tuned without locking.
     private func preview() {
+        guard !ClipRecorder.shared.recording else { return }  // already showing, and it mustn't end early
         previewEnd?.cancel()
         Log.write("preview: playing=\(player.isPlaying) lyrics=\(player.lyrics.count) stage=\(stage?.frame ?? .zero)")
         player.previewing = true
@@ -359,6 +369,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let update = item("Update Available…", #selector(showUpdate))
         update.isHidden = true
         menu.addItem(update)
+        if !LockScreen.available {
+            menu.addItem(item("⚠︎ Lock Screen Lyrics Unavailable…", #selector(explainLockScreen)))
+        }
         menu.addItem(item("Pause Cadence for 1 Hour", #selector(togglePause)))
         menu.addItem(.separator())
         menu.addItem(item("Show on Lock Screen", #selector(toggleLockScreen)))
@@ -369,6 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Lyrics When I'm Away", #selector(toggleIdle)))
         menu.addItem(fontMenu())
         menu.addItem(item("Preview Lock Screen (10s)", #selector(previewStage)))
+        menu.addItem(item("Make a Lyric Card…", #selector(openLyricCard)))
         menu.addItem(clipMenu())
         menu.addItem(.separator())
         menu.addItem(presetsMenu())
@@ -397,6 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Edit Lyrics…", #selector(openLyricsEditor)))
         menu.addItem(item("Copy Current Lyric Line", #selector(copyCurrentLyric)))
         menu.addItem(item("Search Lyrics Again", #selector(reloadLyrics)))
+        menu.addItem(item("Go Back to the Last Lyrics", #selector(undoSearch)))
         menu.addItem(item("Set Up YouTube…", #selector(youTubeSetup)))
         menu.addItem(item("Launch at Login", #selector(toggleLogin)))
         menu.addItem(item("Copy Diagnostics…", #selector(copyDiagnostics)))
@@ -535,9 +550,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for entry in menu.items where entry.action == #selector(togglePause) {
             entry.title = player.paused ? "Resume Cadence" : "Pause Cadence for 1 Hour"
         }
-        for entry in menu.items where entry.action == #selector(copyCurrentLyric) {
+        for entry in menu.items where entry.action == #selector(copyCurrentLyric) || entry.action == #selector(openLyricCard) {
             entry.isHidden = player.track == nil || player.lyrics.isEmpty
         }
+        for entry in menu.items where entry.action == #selector(undoSearch) { entry.isHidden = !player.canUndoSearch }
+        for entry in menu.items where entry.action == #selector(shareLastClip) { entry.isHidden = ClipRecorder.shared.last == nil }
         for entry in menu.items where entry.action == #selector(explainAudio) {
             entry.isHidden = !(style.v.audioReactive && player.isPlaying && AudioPulse.shared.health() != .fine
                                && AudioPulse.shared.health() != .notRunning)
@@ -572,6 +589,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             #selector(pickWordStyle(_:)): style.v.wordStyle,
             #selector(pickBackground(_:)): style.v.stageBackground,
             #selector(pickLayout(_:)): style.v.stageLayout,
+            #selector(pickClipLength(_:)): String(ClipRecorder.seconds),
             #selector(pickFont(_:)): style.v.myFont ? style.v.fontFamily : "",
         ]
         if menu.items.contains(where: { $0.action == #selector(savePreset) }) { fillPresets(menu) }
@@ -603,7 +621,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             player.paused = true
             // Hide a preview or away-mode screensaver immediately; explicit preview still works while paused.
-            player.previewing = false
+            if !ClipRecorder.shared.recording { player.previewing = false }
             player.idleShowing = false
             previewEnd?.cancel()
             Log.write("paused cadence for 1 hour")
@@ -654,15 +672,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                      iconVisible: { [weak self] in self?.statusItem.button?.window?.occlusionState.contains(.visible) ?? false })
     }
 
-    /// Record a 10-second clip, in each shape.
+    /// Record a clip in each shape, choose how long, and share the last one.
     private func clipMenu() -> NSMenuItem {
-        let parent = NSMenuItem(title: "Record a 10-Second Clip", action: nil, keyEquivalent: "")
+        let parent = NSMenuItem(title: "Record a Clip", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
+        submenu.delegate = self
         for format in ClipFormat.allCases {
             let option = item(format.title, #selector(recordClipMenu(_:)))
             option.representedObject = format.rawValue
             submenu.addItem(option)
         }
+        submenu.addItem(.separator())
+        for seconds in ClipRecorder.lengths {
+            let option = item("\(seconds) Seconds", #selector(pickClipLength(_:)))
+            option.representedObject = String(seconds)
+            submenu.addItem(option)
+        }
+        submenu.addItem(.separator())
+        submenu.addItem(item("Share Last Clip…", #selector(shareLastClip)))
         parent.submenu = submenu
         return parent
     }
@@ -705,7 +732,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     @objc private func previewStage() { preview() }
-    @objc private func reloadLyrics() { player.reloadLyrics() }
+    @objc private func reloadLyrics() { player.searchAgain() }
+    @objc private func undoSearch() { player.undoSearch() }
+
+    @objc private func pickClipLength(_ sender: NSMenuItem) {
+        guard let text = sender.representedObject as? String, let seconds = Int(text) else { return }
+        UserDefaults.standard.set(seconds, forKey: ClipRecorder.lengthKey)
+    }
+
+    @objc private func shareLastClip() {
+        guard let url = ClipRecorder.shared.last, let button = statusItem.button else { return }
+        guard FileManager.default.fileExists(atPath: url.path) else { NSSound.beep(); return }
+        NSSharingServicePicker(items: [url]).show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    }
+
+    @MainActor @objc private func openLyricCard() {
+        if lyricCard == nil { lyricCard = LyricCardWindow() }
+        lyricCard?.open()
+    }
+
+    /// Once per version of macOS, since an update can break the lock screen and a later one mend it.
+    private func explainLockScreenOnce() {
+        let system = ProcessInfo.processInfo.operatingSystemVersionString, key = "lockScreenProblemShown"
+        guard UserDefaults.standard.string(forKey: key) != system else { return }
+        UserDefaults.standard.set(system, forKey: key)
+        explainLockScreen()
+    }
+
+    @objc private func explainLockScreen() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Lyrics can't show on the lock screen right now"
+        alert.informativeText = "This version of macOS changed something Cadence relies on. Until a Cadence update fixes it, the lyrics fill your screen when you've been away for \(IdleLyrics.minutes) min instead, and any key or mouse move brings your desktop back. You can also keep them on your desktop."
+        alert.addButton(withTitle: "OK")
+        if !style.v.showOnDesktop { alert.addButton(withTitle: "Show on Desktop Too") }
+        alert.addButton(withTitle: "Look for an Update")
+        let answer = alert.runModal()
+        if answer == .alertFirstButtonReturn { return }
+        if answer == .alertSecondButtonReturn, !style.v.showOnDesktop {
+            style.v.showOnDesktop = true
+        } else {
+            NSWorkspace.shared.open(UpdateChecker.releasesPage)
+        }
+    }
+
+    /// cadence:// links, and shared looks opened from Finder.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        // Opening a file can launch Cadence, so wait until it's finished starting.
+        DispatchQueue.main.async { [weak self] in
+            for url in urls {
+                if url.isFileURL { LookFile.open(url); continue }
+                switch CadenceLink(url) {
+                case .preview: self?.preview()
+                case .pause: self?.togglePause()
+                case .nextLook: self?.nextLook()
+                case .previousLook: self?.previousLook()
+                case .card: MainActor.assumeIsolated { self?.openLyricCard() }
+                case .lyrics: self?.openLyricsEditor()
+                case .settings: self?.openSettings()
+                case nil: Log.write("unknown link")
+                }
+            }
+        }
+    }
 
     @objc private func copyCurrentLyric() {
         guard let line = player.currentLyricLine() else { NSSound.beep(); return }
@@ -755,6 +844,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .noAudio: health = "no audio"
         case .silent: health = "silent"
         }
+        lines.append("Lock screen: \(LockScreen.problem ?? "fine"), reduce motion=\(CalmMotion.shared.on)")
         lines.append("Audio: \(health), output delay \(Int(player.outputDelay * 1000)) ms")
         lines.append("AutoSync: enabled=\(style.v.autoSync), learn=\(style.v.learnTiming)")
         lines.append("YouTube blocked: \(YouTube.blocked.map(\.name).joined(separator: ", "))")
@@ -808,8 +898,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UpdateChecker.shared.showUpdate()
     }
 
-    /// Records a 10-second clip of the lock-screen view, then shows it in Finder.
+    /// Records a clip of the lock-screen view, then shows it in Finder.
     @MainActor func recordClip(_ format: ClipFormat) {
+        previewEnd?.cancel()  // a preview already running mustn't hide the stage partway through
         ClipRecorder.shared.record(format) { result in
             switch result {
             case .success(let url):
@@ -856,8 +947,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openLyricsEditor() {
         if lyricsEditor == nil { lyricsEditor = LyricsEditorWindow() }
-        NSApp.activate(ignoringOtherApps: true)
-        lyricsEditor?.makeKeyAndOrderFront(nil)
+        lyricsEditor?.open()
     }
 
     @objc private func openTapSyncWords() { startTapSync(byWord: true) }

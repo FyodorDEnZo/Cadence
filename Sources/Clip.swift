@@ -70,18 +70,27 @@ struct ClipStage: View {
     }
 }
 
-/// Records ten seconds of the lock-screen view, with the music, to an MP4 in ~/Movies/Cadence.
+/// Records 10, 20 or 30 seconds of the lock-screen view, with the music, to an MP4 in ~/Movies/Cadence.
 /// Frames are drawn by SwiftUI straight into the video, so no screen-recording permission is needed; the sound
 /// comes from the same system-audio tap that drives the beat.
 final class ClipRecorder: ObservableObject {
     static let shared = ClipRecorder()
-    static let duration = 10.0
+    static let lengths = [10, 20, 30]
+    static let lengthKey = "clipSeconds"
+    static var seconds: Int {
+        let saved = UserDefaults.standard.integer(forKey: lengthKey)
+        return lengths.contains(saved) ? saved : 10
+    }
     private static let fps = 30.0
     static let markKey = "clipMark"
 
     @Published private(set) var recording = false
     /// Whether the clip being (or last) recorded has the music in it.
     private(set) var withSound = false
+    /// The last clip saved since Cadence opened, for sharing.
+    @Published private(set) var last: URL?
+    /// The length of the clip being recorded; changing the setting meanwhile only affects the next one.
+    private var duration = 10.0
 
     private var writer: AVAssetWriter?
     private var videoInput: AVAssetWriterInput?
@@ -135,6 +144,7 @@ final class ClipRecorder: ObservableObject {
 
     @MainActor private func start(_ format: ClipFormat, to url: URL) throws {
         size = format.pixels
+        duration = Double(Self.seconds)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
@@ -211,7 +221,7 @@ final class ClipRecorder: ObservableObject {
 
     @MainActor private func frame() {
         let t = CACurrentMediaTime() - started
-        guard t < Self.duration else { finish(); return }
+        guard t < duration else { finish(); return }
         guard let videoInput, videoInput.isReadyForMoreMediaData, let adaptor, let pool = adaptor.pixelBufferPool,
               let image = render() else { return }
         var buffer: CVPixelBuffer?
@@ -242,7 +252,7 @@ final class ClipRecorder: ObservableObject {
             guard let self, let input = self.audioInput, input.isReadyForMoreMediaData else { return }
             // These samples end now and play `audioDelay` later; place them where they're heard.
             let time = now - self.started + self.audioDelay - Double(frames) / rate
-            guard time >= 0, time < Self.duration else { return }
+            guard time >= 0, time < self.duration else { return }
             if self.audioFormat == nil || self.audioChannels != channels {
                 var description = AudioStreamBasicDescription(
                     mSampleRate: rate, mFormatID: kAudioFormatLinearPCM,
@@ -294,6 +304,7 @@ final class ClipRecorder: ObservableObject {
                 self.completion = nil
                 Log.write("clip: \(frames) frames, \(String(format: "%.1f", seconds)) s of audio, status \(writer?.status.rawValue ?? -1)")
                 if let url, writer?.status == .completed {
+                    self.last = url
                     completion?(.success(url))
                 } else {
                     completion?(.failure(writer?.error ?? Failure(errorDescription: "The clip couldn't be saved.")))

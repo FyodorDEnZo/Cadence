@@ -17,3 +17,10 @@ jobs:
           swiftc -O -swift-version 5 -target arm64-apple-macos14.0 Sources/*.swift -o Cadence-arm64 & arm=$!
           swiftc -O -swift-version 5 -target x86_64-apple-macos14.0 Sources/*.swift -o Cadence-x86_64 & intel=$!
           wait $arm; wait $intel
+
+  test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: scripts/test.sh

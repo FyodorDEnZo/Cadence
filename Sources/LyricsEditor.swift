@@ -82,102 +82,163 @@ extension LRC {
 }
 
 extension NowPlaying {
-    /// Saves your own lyrics for the playing song (timing them roughly if they have no timestamps) and shows
-    /// them straight away; nil goes back to the downloaded ones.
-    func setUserLyrics(_ text: String?) {
-        guard let track else { return }
+    /// Saves your own lyrics for a song (timing them roughly if they have no timestamps) and shows them straight
+    /// away if it's playing; nil goes back to the downloaded ones.
+    func setUserLyrics(_ text: String?, for track: Track) {
         if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let timed = LRC.isTimed(text) ? text : LRC.estimated(text, duration: track.duration)
             UserLyrics.save(timed, for: track.id)
         } else {
             UserLyrics.remove(track.id)
         }
-        reloadLyrics()
+        userLyricsChanged(track.id)
     }
 }
 
-/// The editor: the playing song's lyrics as LRC text you can change, paste over or import from a file.
+/// What the editor is working on. It follows the playing song until you type; from then on it stays with your
+/// song, so the next one starting can't take your edits away.
+final class LyricsDraft: ObservableObject {
+    @Published private(set) var track: Track?
+    @Published var text = ""
+    @Published var note = ""
+    /// The lyrics as loaded, with any word timing, and whether to show that timing.
+    @Published private(set) var original = ""
+    @Published private(set) var wordStamps = false
+    private var loaded = ""
+
+    var edited: Bool { track != nil && text != loaded }
+    var hasWordStamps: Bool { original.contains("<") }
+
+    /// Moves to the playing song, unless there are edits to keep.
+    func follow(_ playing: Track?, lyrics: [LyricLine]) {
+        guard !edited else { return }
+        load(playing, lyrics: lyrics)
+    }
+
+    func load(_ playing: Track?, lyrics: [LyricLine]) {
+        let same = track?.id == playing?.id
+        track = playing
+        guard let playing else {
+            original = ""; loaded = ""; text = ""; note = ""; wordStamps = false
+            return
+        }
+        original = UserLyrics.load(playing.id) ?? SongTiming.shared.tapped(playing.id) ?? LyricsStore.load(playing.id)
+            ?? LRC.text(lyrics)
+        wordStamps = same && wordStamps && hasWordStamps
+        loaded = wordStamps ? original : LRC.withoutWordStamps(original)
+        text = loaded
+        note = UserLyrics.has(playing.id) ? "Showing your own lyrics for this song." : ""
+    }
+
+    func showWordStamps(_ show: Bool) {
+        guard !edited else { return }
+        wordStamps = show
+        loaded = show ? original : LRC.withoutWordStamps(original)
+        text = loaded
+    }
+
+    /// What Save writes: untouched lyrics keep their word timing even when shown line by line.
+    var result: String { edited ? text : original }
+
+    func discard() { text = loaded }
+}
+
+/// The editor: a song's lyrics as LRC text you can change, paste over or import from a file.
 struct LyricsEditorView: View {
+    @ObservedObject var draft: LyricsDraft
     let close: () -> Void
     @ObservedObject private var player = NowPlaying.shared
-    @State private var text = ""
-    @State private var loadedFor: String?
-    @State private var note = ""
-    /// The lyrics as loaded, with any word timing, and whether to show that timing.
-    @State private var original = ""
-    @State private var wordStamps = false
+
+    /// Whether the song being edited is the one playing.
+    private var current: Bool { draft.track?.id == player.track?.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let track = player.track {
+            if let track = draft.track {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title).font(.headline).lineLimit(1)
                     Text(track.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if !current {
+                    HStack {
+                        Label("Your edits are safe. They're for this song, which isn't playing any more.",
+                              systemImage: "pencil.and.outline")
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        if player.track != nil {
+                            Button("Discard and Edit the New Song") {
+                                draft.discard()
+                                draft.load(player.track, lyrics: player.lyrics)
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.12)))
                 }
                 Text("One line per lyric line. Keep a [minutes:seconds] stamp at the start of a line to set when it's sung, or paste plain words and Cadence spreads them over the song for you to fix with Tap to Sync.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                TextEditor(text: $text)
+                TextEditor(text: $draft.text)
                     .font(.system(size: 13, design: .monospaced))
                     .frame(minHeight: 340)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
-                if original.contains("<") {
-                    Toggle("Word timestamps", isOn: Binding(get: { wordStamps }, set: { show in
-                        // Switching views keeps your edits only when they're made in the full view.
-                        text = show ? original : LRC.withoutWordStamps(original)
-                        wordStamps = show
-                    }))
-                    .toggleStyle(.switch)
-                    .help("These lyrics are timed word by word. Show every word's stamp, or just one per line.")
+                if draft.hasWordStamps {
+                    Toggle("Word timestamps", isOn: Binding(get: { draft.wordStamps }, set: { draft.showWordStamps($0) }))
+                        .toggleStyle(.switch)
+                        .disabled(draft.edited)
+                        .help(draft.edited ? "Save or cancel your edits first"
+                              : "These lyrics are timed word by word. Show every word's stamp, or just one per line.")
                 }
                 HStack {
                     Button("Insert Current Time") { insertStamp() }
+                        .disabled(!current)
                         .help("Adds the song's current position as a [mm:ss.xx] stamp on a new line")
                     Button("Import File…") { importFile() }
                     Spacer()
                     if UserLyrics.has(track.id) {
                         Button("Use Downloaded Lyrics") {
-                            player.setUserLyrics(nil)
-                            close()
+                            player.setUserLyrics(nil, for: track)
+                            finish()
                         }
                     }
-                    Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                    Button("Cancel", action: finish).keyboardShortcut(.cancelAction)
                     Button("Save") {
-                        // Untouched lyrics keep their word timing even when shown line by line.
-                        let unchanged = !wordStamps && text == LRC.withoutWordStamps(original)
-                        player.setUserLyrics(unchanged ? original : text)
-                        close()
+                        player.setUserLyrics(draft.result, for: track)
+                        finish()
                     }
                     .keyboardShortcut("s", modifiers: .command)
                     .buttonStyle(.borderedProminent)
                 }
-                if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
+                if !draft.note.isEmpty { Text(draft.note).font(.caption).foregroundStyle(.secondary) }
             } else {
                 Text("Play a song to edit its lyrics.").foregroundStyle(.secondary)
                 HStack { Spacer(); Button("Close", action: close) }
             }
         }
         .padding(18)
-        .frame(width: 560)
-        .onAppear(perform: load)
-        .onChange(of: player.track?.id) { _, _ in load() }
+        .frame(width: 600)
+        // @Published fires before the value is stored, so look on the next turn.
+        .onReceive(player.$track.map { $0?.id }.removeDuplicates()) { _ in follow() }
+        .onReceive(player.$lyrics) { _ in follow() }
     }
 
-    private func load() {
-        guard let track = player.track, loadedFor != track.id else { return }
-        loadedFor = track.id
-        original = UserLyrics.load(track.id) ?? LyricsStore.load(track.id) ?? LRC.text(player.lyrics)
-        wordStamps = false
-        text = LRC.withoutWordStamps(original)
-        note = UserLyrics.has(track.id) ? "Showing your own lyrics for this song." : ""
+    private func follow() {
+        DispatchQueue.main.async { draft.follow(player.track, lyrics: player.lyrics) }
+    }
+
+    /// Done with this song, whether saved or not: the next time the editor opens, it starts fresh.
+    private func finish() {
+        draft.discard()
+        close()
     }
 
     private func insertStamp() {
         let time = max(0, player.lyricTime(at: Date()))
         let minutes = Int(time) / 60
         let stamp = String(format: "[%02d:%05.2f] ", minutes, time - Double(minutes * 60))
-        text += (text.hasSuffix("\n") || text.isEmpty ? "" : "\n") + stamp
+        draft.text += (draft.text.hasSuffix("\n") || draft.text.isEmpty ? "" : "\n") + stamp
     }
 
     private func importFile() {
@@ -187,19 +248,28 @@ struct LyricsEditorView: View {
         panel.message = "Choose a .lrc file (timed) or a .txt file (just the words)"
         guard panel.runModal() == .OK, let url = panel.url,
               let contents = try? String(contentsOf: url, encoding: .utf8) else { return }
-        text = contents
-        note = LRC.isTimed(contents) ? "Imported \(url.lastPathComponent). Save to use it."
+        draft.text = contents
+        draft.note = LRC.isTimed(contents) ? "Imported \(url.lastPathComponent). Save to use it."
             : "Imported \(url.lastPathComponent) without timestamps. Save, then Tap to Sync to time it."
     }
 }
 
 final class LyricsEditorWindow: NSWindow {
+    private let draft = LyricsDraft()
+
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 560, height: 520), styleMask: [.titled, .closable, .resizable],
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 600, height: 520), styleMask: [.titled, .closable, .resizable],
                    backing: .buffered, defer: false)
         title = "Edit Lyrics"
         isReleasedWhenClosed = false
-        contentViewController = NSHostingController(rootView: LyricsEditorView { [weak self] in self?.close() })
+        contentViewController = NSHostingController(rootView: LyricsEditorView(draft: draft) { [weak self] in self?.close() })
         center()
+    }
+
+    /// Edits left in a closed window are still there; otherwise it opens on the playing song.
+    func open() {
+        draft.follow(NowPlaying.shared.track, lyrics: NowPlaying.shared.lyrics)
+        NSApp.activate(ignoringOtherApps: true)
+        makeKeyAndOrderFront(nil)
     }
 }

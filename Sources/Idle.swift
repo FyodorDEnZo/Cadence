@@ -19,6 +19,11 @@ final class IdleLyrics {
         set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
     }
 
+    /// Also on by itself when a macOS update has broken the lock screen, so full-screen lyrics still have a home.
+    static var active: Bool {
+        enabled || (!LockScreen.available && Style.shared.v.showOnLockScreen)
+    }
+
     static var minutes: Int {
         let saved = UserDefaults.standard.integer(forKey: minutesKey)
         return saved > 0 ? saved : 2
@@ -39,11 +44,11 @@ final class IdleLyrics {
         let player = NowPlaying.shared
         let idle = Self.idleSeconds
         if player.idleShowing {
-            if idle < 0.5 || !player.isPlaying || player.locked || !Self.enabled || player.paused {
+            if idle < 0.5 || !player.isPlaying || player.locked || !Self.active || player.paused {
                 player.idleShowing = false
                 Log.write("idle lyrics: hidden")
             }
-        } else if Self.enabled, player.isPlaying, !player.locked, !player.previewing, !player.paused,
+        } else if Self.active, player.isPlaying, !player.locked, !player.previewing, !player.paused,
                   !ClipRecorder.shared.recording, idle >= Double(Self.minutes * 60) {
             player.idleShowing = true
             Log.write("idle lyrics: showing after \(Int(idle)) s idle")
