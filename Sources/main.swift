@@ -536,7 +536,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.title = player.paused ? "Resume Cadence" : "Pause Cadence for 1 Hour"
         }
         for entry in menu.items where entry.action == #selector(copyCurrentLyric) {
-            entry.isEnabled = player.track != nil && !player.lyrics.isEmpty
+            entry.isHidden = player.track == nil || player.lyrics.isEmpty
         }
         for entry in menu.items where entry.action == #selector(explainAudio) {
             entry.isHidden = !(style.v.audioReactive && player.isPlaying && AudioPulse.shared.health() != .fine
@@ -610,7 +610,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pauseWork?.cancel()
             let work = DispatchWorkItem { [weak self] in self?.resumeCadence() }
             pauseWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3600, execute: work)
+            // Wall-clock time, so an hour spent asleep counts as an hour.
+            DispatchQueue.main.asyncAfter(wallDeadline: .now() + 3600, execute: work)
         }
     }
 
