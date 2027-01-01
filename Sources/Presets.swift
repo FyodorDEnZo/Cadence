@@ -224,9 +224,13 @@ enum Presets {
         },
         Preset(name: "Soft Focus", symbol: "camera.aperture", blurb: "The cover in a dream blur, words melting into focus") { v in
             v.visualLook("dreamblur")
+            v.edgeGlow = false
+            v.fontFamily = "Manrope"
+            v.fontWeight = "semibold"
         },
         Preset(name: "Afterglow", symbol: "sun.haze.fill", blurb: "Light passing through each line as it's sung") { v in
             v.visualLook("dreamblur")
+            v.edgeGlow = false
             v.stageLayout = "afterglow"
             v.fontFamily = "Poppins"
             v.fontWeight = "semibold"
@@ -238,19 +242,32 @@ enum Presets {
         },
         Preset(name: "Camcorder", symbol: "video.fill", blurb: "Tape-camera footage with subtitle-yellow words") { v in
             v.visualLook("camcorder")
+            v.fontFamily = "Helvetica Neue"
+            v.fontWeight = "bold"
+            v.edgeGlow = false
         },
         Preset(name: "Film Roll", symbol: "film.stack.fill", blurb: "Warm film frames, magazine type") { v in
             v.visualLook("filmroll")
+            v.fontFamily = "Playfair Display"
+            v.fontWeight = "semibold"
+            v.edgeGlow = false
             v.motion = 0.45
         },
         Preset(name: "Halftone", symbol: "circle.grid.3x3.fill", blurb: "The cover in print dots, one huge word") { v in
             v.visualLook("halftone")
+            v.fontFamily = "Anton"
+            v.fontWeight = "regular"
+            v.edgeGlow = false
         },
         Preset(name: "Cut & Paste", symbol: "scissors.circle.fill", blurb: "Words torn from magazines on a scrapbook page") { v in
             v.visualLook("cutpaper")
+            v.fontFamily = "Abril Fatface"
+            v.fontWeight = "regular"
+            v.edgeGlow = false
         },
         Preset(name: "Diary", symbol: "pencil.and.scribble", blurb: "Handwritten in black and white, ringed in pen") { v in
             v.visualLook("mono")
+            v.edgeGlow = false
             v.stageLayout = "scribble"
             v.fontFamily = "Caveat"
             v.fontWeight = "bold"
@@ -262,6 +279,7 @@ enum Presets {
         },
         Preset(name: "Cover Story", symbol: "text.book.closed.fill", blurb: "Clean magazine type over the cover") { v in
             v.visualLook("motion")
+            v.edgeGlow = false
             v.stageLayout = "editorial"
             v.fontFamily = "Manrope"
             v.fontWeight = "medium"

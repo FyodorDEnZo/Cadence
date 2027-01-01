@@ -30,7 +30,7 @@ enum TrendLyrics {
     ]
 
     /// How long a line takes to leave once the next one starts.
-    static let exit = 0.5
+    static let exit = 0.36
 
     /// Shrinks the type so a long line still fits in about `rows` rows.
     static func fit(_ characters: Int, size: Double, width: Double, rows: Double = 3) -> Double {
@@ -40,11 +40,27 @@ enum TrendLyrics {
         return needed <= rows ? size : size * max(0.4, (rows / needed).squareRoot())
     }
 
+    /// Black or white, whichever reads better on this colour.
+    static func ink(on paper: NSColor) -> Color {
+        guard let c = paper.usingColorSpace(.sRGB) else { return .white }
+        let light = 0.299 * c.redComponent + 0.587 * c.greenComponent + 0.114 * c.blueComponent
+        return light > 0.6 ? hexColor(0x17140F) : .white
+    }
+
     /// The word a line leans on: its longest, or the later of two the same length. Short words never qualify.
     static func key(_ words: [String]) -> Int? {
         let lengths = words.map { $0.filter(\.isLetter).count }
         guard words.count > 1, let most = lengths.max(), most >= 4 else { return nil }
         return lengths.lastIndex(of: most)
+    }
+}
+
+private extension View {
+    /// How a line goes: lifting, blurring and fading quickly enough that it never tangles with the next one.
+    func leaving(_ out: Double, _ size: Double) -> some View {
+        blur(radius: out * size * 0.16)
+            .opacity((1 - out) * (1 - out))
+            .offset(y: -out * size * 0.7)
     }
 }
 
@@ -92,24 +108,23 @@ extension KineticLyricsView {
                     .offset(y: (1 - e) * size * 0.16)
             }
             .shadow(color: .black.opacity(0.3), radius: size * 0.12)
-            .blur(radius: out * size * 0.3)
-            .opacity(1 - out)
-            .offset(y: -out * size * 0.5)
+            .leaving(out, size)
         case "afterglow":
             let size = TrendLyrics.fit(characters, size: big, width: width)
+            // The words still to come wait for the last line to clear.
+            let arrived = smoother((now - m.words[range.lowerBound].start - 0.16) / 0.5)
             flow(range, size) { i in
                 let w = m.words[i]
                 let e = smoother((now - w.start + 0.1) / max(min(w.end - w.start, 0.7), 0.3))
                 // The light swells as the word is sung, then dies away slowly.
                 let light = e * exp(-max(now - w.end, 0) * 1.1)
                 text(word(m, i), size, look.main)
-                    .opacity(0.22 + 0.5 * e + 0.28 * light)
+                    .opacity(0.22 * arrived + (0.5 + 0.28 * light) * e)
                     .shadow(color: (look.glow ?? accent).opacity(0.95 * light), radius: size * 0.1)
                     .shadow(color: (look.glow ?? accent).opacity(0.8 * light), radius: size * 0.34)
                     .scaleEffect(1 + 0.045 * light)
             }
-            .opacity(smoother((now - m.words[range.lowerBound].start + 0.05) / 0.45) * (1 - out))
-            .offset(y: -out * size * 0.35)
+            .leaving(out, size)
         case "editorial": editorial(m, range, strings, now: now, out: out, width: width)
         case "scribble": scribble(m, range, strings, now: now, out: out, width: width)
         default: collage(m, range, strings, now: now, out: out, width: width)
@@ -143,8 +158,7 @@ extension KineticLyricsView {
                 .opacity(e)
                 .shadow(color: .black.opacity(0.35), radius: size * 0.12, y: size * 0.03)
         }
-        .opacity(1 - out)
-        .offset(y: -out * size * 0.3)
+        .leaving(out, size)
     }
 
     /// Written across the page a word at a time, with the strongest word ringed in pen. The pen marks are redrawn a
@@ -186,17 +200,18 @@ extension KineticLyricsView {
                 .offset(y: size * 0.3)
         }
         .shadow(color: .black.opacity(0.4), radius: size * 0.08)
-        .opacity(1 - out)
+        .leaving(out, size)
     }
 
     /// Each word on its own scrap of torn paper, in whatever type it was cut from, dropped down on the beat.
     private func collage(_ m: Moment, _ range: Range<Int>, _ strings: [String], now: Double, out: Double,
                          width: Double) -> some View {
         let size = TrendLyrics.fit(strings.reduce(0) { $0 + $1.count + 2 }, size: big * 0.95, width: width * 0.9)
+        let album = NowPlaying.shared.palette.first ?? .systemPink
         let papers: [(paper: Color, ink: Color)] = [
             (hexColor(0xF4EFE2), hexColor(0x17140F)), (hexColor(0x17140F), hexColor(0xF4EFE2)),
             (hexColor(0xE2482D), hexColor(0xFFF6E6)), (hexColor(0xF2C230), hexColor(0x17140F)),
-            (accent, .white), (hexColor(0xDCD3BF), hexColor(0x17140F)),
+            (Color(nsColor: album), TrendLyrics.ink(on: album)), (hexColor(0xDCD3BF), hexColor(0x17140F)),
         ]
         let faces = ["Anton", "Abril Fatface", "Archivo Black", "American Typewriter", "Playfair Display", "Bebas Neue"]
         return flow(range, size, spacing: 0.1) { i in
@@ -220,9 +235,9 @@ extension KineticLyricsView {
                 .shadow(color: .black.opacity(0.45), radius: size * (0.05 + 0.2 * max(1 - drop, 0)), y: size * 0.05)
         }
         // The old scraps slide off the page.
-        .offset(y: out * m.size.height * 0.2)
-        .rotationEffect(.degrees(out * 4))
-        .opacity(1 - out)
+        .offset(y: out * m.size.height * 0.28)
+        .rotationEffect(.degrees(out * 5))
+        .opacity((1 - out) * (1 - out))
     }
 }
 

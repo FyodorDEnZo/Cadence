@@ -124,23 +124,20 @@ struct LyricCard: View {
         let size = format.points
         let s = song.style
         let longest = text.map(\.count).max() ?? 0
-        // Short lines go big; long ones start smaller, and shrink further if they still don't fit.
-        let base = size.width * (longest < 18 && text.count < 3 ? 0.125 : longest < 34 ? 0.1 : 0.078)
+        // Short lines go big, and no single word may be wider than the card.
+        let start = size.width * (longest < 18 && text.count < 3 ? 0.125 : longest < 34 ? 0.1 : 0.078)
+        let word = text.flatMap { $0.split(separator: " ") }.map(\.count).max() ?? 1
+        let base = min(start, size.width * 0.84 / (Double(max(word, 1)) * 0.78))
         ZStack {
             backdrop(size)
             LinearGradient(colors: [.black.opacity(0.35), .black.opacity(0.15), .black.opacity(0.6)],
                            startPoint: .top, endPoint: .bottom)
             VStack(alignment: s.horizontal, spacing: 0) {
                 Spacer(minLength: 0)
-                VStack(alignment: s.horizontal, spacing: base * 0.3) {
-                    ForEach(Array(text.enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .font(s.font(size: base))
-                            .tracking(s.tracking)
-                            .multilineTextAlignment(s.alignment == "leading" ? .leading
-                                                    : s.alignment == "trailing" ? .trailing : .center)
-                            .minimumScaleFactor(0.35)
-                            .frame(maxWidth: .infinity, alignment: s.frameAlignment)
+                // The biggest size at which every line fits, the same for all of them.
+                ViewThatFits(in: .vertical) {
+                    ForEach([1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.42, 0.34], id: \.self) { scale in
+                        lyrics(base * scale)
                     }
                 }
                 .foregroundStyle(Color.white)
@@ -156,6 +153,20 @@ struct LyricCard: View {
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+    }
+
+    private func lyrics(_ size: Double) -> some View {
+        let s = song.style
+        return VStack(alignment: s.horizontal, spacing: size * 0.3) {
+            ForEach(Array(text.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(s.font(size: size))
+                    .tracking(s.tracking)
+                    .multilineTextAlignment(s.alignment == "leading" ? .leading : s.alignment == "trailing" ? .trailing : .center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: s.frameAlignment)
+            }
+        }
     }
 
     private func footer(_ size: CGSize) -> some View {

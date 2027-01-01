@@ -254,6 +254,7 @@ struct VisualScene: View {
     /// Seconds since the last beat (or sung word, when Cadence can't hear the music).
     let beatAge: Double
     let bands: [Float]
+    @Environment(\.isClip) var clip
 
     var speed: Double { 0.4 + motion }
 

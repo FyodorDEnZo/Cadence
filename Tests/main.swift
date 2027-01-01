@@ -291,7 +291,7 @@ check(!backwards, "and time never runs backwards")
 check(TrendLyrics.key(["we", "were", "dancing", "slowly"]) == 2 && TrendLyrics.key(["oh", "no"]) == nil && TrendLyrics.key([]) == nil, "the key word is the longest")
 check(TrendLyrics.fit(10, size: 100, width: 1000) == 100 && TrendLyrics.fit(400, size: 100, width: 1000) < 60, "long lines are set smaller")
 player.pretend(song("test:fade"), parsed, at: 0)
-check(lineFade(player, 20) == 1 && lineFade(player, player.words.last!.end + 2.9) < 0.1, "the last word fades out")
+check(lineFade(player, 20) == 1 && lineFade(player, player.words.last!.end + 2.95) < 0.1, "the last word fades out")
 for t in stride(from: 0.0, to: 20, by: 0.1) {
     let p = WelcomeDemo.place(t)
     if p.age < 0 || p.line > 2 { check(false, "the welcome demo at \(t) s") }

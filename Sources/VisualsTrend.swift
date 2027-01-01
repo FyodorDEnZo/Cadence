@@ -93,9 +93,10 @@ extension VisualScene {
                 }
                 Spacer()
                 HStack {
-                    Text(Self.stamp).monospacedDigit()
+                    // Cards and clips have the song or the Cadence mark down here.
+                    if !clip { Text(Self.stamp).monospacedDigit() }
                     Spacer()
-                    Text("SP")
+                    if !clip { Text("SP") }
                 }
             }
             .font(.system(size: unit * 0.032, weight: .bold, design: .monospaced))
@@ -191,6 +192,8 @@ extension VisualScene {
                                               endPoint: CGPoint(x: size.width, y: size.height)))
         ctx.blendMode = .plusLighter
         ctx.fill(second, with: .color(colours[1 % colours.count].opacity(0.3)))
+        ctx.blendMode = .normal
+        shadeTop(&ctx, size)
     }
 
     // MARK: Cut Paper
@@ -246,6 +249,14 @@ extension VisualScene {
             }
             ctx.stroke(star, with: .color(hexColor(0x17140F, 0.85)), style: StrokeStyle(lineWidth: max(1.5, unit * 0.004), lineCap: .round))
         }
+        shadeTop(&ctx, size)
+    }
+
+    /// Shade along the top of a pale scene, so the clock there can be read.
+    private func shadeTop(_ ctx: inout GraphicsContext, _ size: CGSize) {
+        let area = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.34)
+        ctx.fill(Path(area), with: .linearGradient(Gradient(colors: [.black.opacity(0.6), .black.opacity(0.4), .clear]),
+                                                   startPoint: .zero, endPoint: CGPoint(x: 0, y: area.height)))
     }
 
     private enum Fill { case color(Color), image(GraphicsContext.ResolvedImage) }
