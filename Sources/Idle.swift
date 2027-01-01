@@ -39,12 +39,12 @@ final class IdleLyrics {
         let player = NowPlaying.shared
         let idle = Self.idleSeconds
         if player.idleShowing {
-            if idle < 0.5 || !player.isPlaying || player.locked || !Self.enabled {
+            if idle < 0.5 || !player.isPlaying || player.locked || !Self.enabled || player.paused {
                 player.idleShowing = false
                 Log.write("idle lyrics: hidden")
             }
-        } else if Self.enabled, player.isPlaying, !player.locked, !player.previewing, !ClipRecorder.shared.recording,
-                  idle >= Double(Self.minutes * 60) {
+        } else if Self.enabled, player.isPlaying, !player.locked, !player.previewing, !player.paused,
+                  !ClipRecorder.shared.recording, idle >= Double(Self.minutes * 60) {
             player.idleShowing = true
             Log.write("idle lyrics: showing after \(Int(idle)) s idle")
         }

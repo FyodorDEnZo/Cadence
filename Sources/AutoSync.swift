@@ -50,9 +50,19 @@ final class AutoSync {
         learned = false
     }
 
+    /// Forgets a song's automatic correction — used when the user excludes it from auto-sync.
+    func forget(_ id: String) {
+        remembered[id] = nil
+        if trackID == id {
+            offset = 0
+            reset()
+        }
+    }
+
     /// Learns from what was heard of a song, off the main thread, and saves it for next time.
     private func learn(_ id: String?) {
         guard !learned, let id, !heard.isEmpty, Style.shared.v.learnTiming, !SongTiming.shared.isManual(id),
+              !SongTiming.shared.isAutoSyncExcluded(id),
               !NowPlaying.shared.isEstimated(id), let saved = LyricsStore.load(id), !saved.contains("<") else { return }
         learned = true
         let lines = heard, trace = trace, offset = offset
@@ -89,15 +99,17 @@ final class AutoSync {
             if offset != 0 { reset() }
             return
         }
+        let excluded = SongTiming.shared.isAutoSyncExcluded(player.track?.id)
         if player.track?.id != trackID {
             learn(trackID)  // what was heard of the last song, if it wasn't learned near its end
             trackID = player.track?.id
             reset()
             // Keeps what earlier plays found, so a replay is right from the first line.
-            offset = trackID.flatMap { remembered[$0] } ?? 0
+            offset = excluded ? 0 : (trackID.flatMap { remembered[$0] } ?? 0)
         }
-        // A song you've fixed by hand is left alone.
-        guard player.isPlaying, !player.lyrics.isEmpty, !SongTiming.shared.isManual(player.track?.id),
+        if excluded, offset != 0 { offset = 0 }
+        // A song you've fixed by hand or excluded is left alone.
+        guard player.isPlaying, !player.lyrics.isEmpty, !SongTiming.shared.isManual(player.track?.id), !excluded,
               let audio = AudioPulse.shared.snapshot() else { return }
         let position = player.position(at: Date())
         // A seek breaks the history's timeline; start collecting again (the found offset still holds).

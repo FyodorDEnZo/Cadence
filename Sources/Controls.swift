@@ -3,14 +3,14 @@ import Combine
 import SwiftUI
 
 extension NowPlaying {
-    /// Whether the full-screen lock-screen view is showing.
+    /// Whether the full-screen lock-screen view is showing. A preview still works while paused.
     func stageVisible(_ s: StyleValues) -> Bool {
-        (s.showOnLockScreen && ((active && locked) || previewing)) || idleShowing
+        (!paused || previewing) && ((s.showOnLockScreen && ((active && locked) || previewing)) || idleShowing)
     }
 
     /// The stage as the desktop wallpaper: while music plays and the Mac is unlocked.
     func wallpaperVisible(_ s: StyleValues) -> Bool {
-        s.liveWallpaper && isPlaying && !locked && !previewing && !idleShowing
+        !paused && s.liveWallpaper && isPlaying && !locked && !previewing && !idleShowing
     }
 
     /// The wallpaper on one screen, only while it can be seen.
