@@ -51,7 +51,7 @@ function run() {
   const ready = live ? [lead, next, film(nameAt(t + 1)), ...(choir && t > 28 ? [choir] : [])] : [];
   for (const v of [...films.values(), ...(choir ? [choir] : [])]) {
     if (!ready.includes(v)) { if (!v.paused) v.pause(); continue; }
-    if (v.paused) { if (v !== lead) v.currentTime = lead.currentTime; v.play().catch(() => {}); }
+    if (v.paused) { if (v !== lead && Math.abs(apart(v.currentTime, lead.currentTime)) > .05) v.currentTime = lead.currentTime; v.play().catch(() => {}); }
     else if (v !== lead && !v.seeking && Math.abs(apart(v.currentTime, lead.currentTime)) > .12) v.currentTime = (lead.currentTime + .05) % LOOP;
   }
   if (t <= START - .1 && lead.currentTime > .05 && !lead.seeking) lead.currentTime = 0;
@@ -287,6 +287,16 @@ function fetchRest() {
   choir.tabIndex = -1;
   wall.prepend(choir);
 }
+/// In Low Power Mode, Safari won't play even a silent film until you've clicked, and then only those started by the
+/// click. So the first click starts them all, and run() pauses the ones that aren't on.
+function unlock() {
+  fetchRest();
+  for (const v of [...films.values(), choir]) {
+    if (v.paused) v.play().catch(() => {});
+    if (!near) v.pause();
+  }
+}
+addEventListener('click', unlock, {once: true, capture: true});
 film('camcorder');
 addEventListener('load', () => setTimeout(fetchRest, 600));
 
@@ -352,5 +362,7 @@ $('copy').addEventListener('click', async () => {
 
 measure();
 t = goal;  // reloaded part-way down
+run();
+draw();
 requestAnimationFrame(tick);
 }
