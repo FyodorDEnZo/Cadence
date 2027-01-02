@@ -239,6 +239,7 @@ Runs the checks in a home folder of their own, so your settings and lyrics aren'
 `scripts/test.sh --pictures <folder>` draws the looks to files instead, to see a change without playing a song.
 
 After adding or changing a look, run `scripts/gallery.sh` (it needs `ffmpeg`) to update the website's list and previews in `docs/looks`.
+`scripts/gallery.sh stage` redraws the home page's singing lock screens in `docs/stage`. To see the website, run `python3 -m http.server -d docs`.
 To approve a look someone sent, add the **approved** label to its issue; see [community](community/README.md).
 
 ## Using it

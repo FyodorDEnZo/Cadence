@@ -9,21 +9,7 @@ func registerFonts() {
     where font.pathExtension == "ttf" { CTFontManagerRegisterFontsForURL(font as CFURL, .process, nil) }
 }
 
-/// Made-up album covers, in a few colours so a page of looks isn't all one.
-@MainActor func cover(_ kind: Int = 0) -> NSImage {
-    let palettes = [["#FF6A3D", "#7A1FA2", "#10204F", "#FFE3A8", "#17102E", "#2A1B4A"],
-                    ["#3DD6FF", "#2456C9", "#0B1440", "#F4FBFF", "#0A1230", "#15245C"],
-                    ["#FFB3C7", "#E0457B", "#4A1237", "#FFF0D6", "#2B0B24", "#54183F"],
-                    ["#C8F06A", "#1F9E7A", "#0C2F38", "#FFF6B8", "#081F25", "#12424A"]]
-    let c = palettes[kind % palettes.count].map { Color(hex: $0) }
-    let renderer = ImageRenderer(content: ZStack {
-        LinearGradient(colors: [c[0], c[1], c[2]], startPoint: .topLeading, endPoint: .bottomTrailing)
-        Circle().fill(c[3]).frame(width: 250).offset(x: 90, y: -110)
-        Ellipse().fill(c[4]).frame(width: 300, height: 420).offset(x: -60, y: 190)
-        Circle().fill(c[5]).frame(width: 170).offset(x: -60, y: -40)
-    }.frame(width: 640, height: 640))
-    return renderer.nsImage!
-}
+@MainActor func cover(_ kind: Int = 0) -> NSImage { ImageRenderer(content: Cover(kind: kind)).nsImage! }
 
 @MainActor func picture<V: View>(_ view: V, _ size: CGSize, _ scale: CGFloat = 1) -> CGImage? {
     let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
@@ -85,6 +71,7 @@ func registerFonts() {
 
     /// list <site> <community> — writes looks.json
     /// draw <site> <community> <part> <parts> [--again] — draws missing previews (all with --again), sharing the work
+    /// stage <folder> <part> <parts> [slugs…] — draws the home page's looks
     /// accept <submission> <author> <community> — checks a submitted look and files it
     static func run(_ args: [String]) -> Bool {
         do {
@@ -105,6 +92,17 @@ func registerFonts() {
                     args.contains("--again") || !FileManager.default.fileExists(atPath: site.appendingPathComponent("previews/\(entry.slug).mp4").path)
                 }
                 for (k, item) in missing.enumerated() where k % parts == part { try draw(item.element, item.offset, to: site) }
+            case "stage":
+                registerFonts()
+                let part = Int(args[2])!, parts = Int(args[3])!
+                let shapes = [("wide", CGSize(width: 1440, height: 900), CGFloat(1600.0 / 1440)), ("tall", CGSize(width: 720, height: 1280), CGFloat(1))]
+                let jobs = stage.flatMap { look in shapes.map { (look, $0) } }
+                for (k, (look, shape)) in jobs.enumerated() where k % parts == part && (args.count < 5 || args[4...].contains(slug(look.name))) {
+                    let preset = Presets.builtIn.first { $0.name == look.name }!
+                    try record(CustomPreset(name: look.name, values: preset.values(keeping: StyleValues())), art: cover(look.cover), lyrics: pitch,
+                               start: 18, seconds: 8, fps: 30, points: shape.1, scale: shape.2, quality: look.name == "Halftone" ? 35 : 28, still: 3.4,
+                               to: URL(fileURLWithPath: args[1]).appendingPathComponent("\(slug(look.name))-\(shape.0)"))
+                }
             case "accept":
                 let entry = try accept(String(contentsOfFile: args[1], encoding: .utf8), by: args[2], into: URL(fileURLWithPath: args[3]))
                 print(entry.look.name)
@@ -121,56 +119,97 @@ func registerFonts() {
 
     // MARK: Previews
 
-    static let fps = 24.0, seconds = 3.5
-    private static let points = CGSize(width: 1120, height: 700)
-
-    /// Three and a half seconds of the look, from the end of one line into the next, drawn at the speed it really runs.
-    private static func draw(_ entry: Entry, _ index: Int, to site: URL) throws {
-        var values = entry.look.values
+    /// Records the stage at the speed it really runs, from `start` in the song.
+    private static func record(_ look: CustomPreset, art: NSImage, lyrics: String, start: Double, seconds: Double, fps: Double,
+                               points: CGSize, scale: CGFloat, quality: Int, still: Double, to file: URL) throws {
+        var values = look.values
         values.stageClock = false
         values.stageFooter = false
         values.titleCard = false
         Style.shared.v = values
-        NowPlaying.shared.pretend(Track(id: "test:\(entry.slug)", title: "Lanterns", artist: "The Examples", album: "", duration: 200, artworkURL: nil),
-                                  LRC.parse(words), at: 11.6, playing: true, artwork: cover(index))
-        func frame() -> CGImage? { picture(ClipStage(mark: false), points, 0.5) }
-        let lead = Date()
-        while Date().timeIntervalSince(lead) < 0.7 { _ = frame() }  // settle in: particles and the first beat
+        NowPlaying.shared.pretend(Track(id: "test:\(file.lastPathComponent)", title: "Lanterns", artist: "The Examples", album: "", duration: 200, artworkURL: nil),
+                                  LRC.parse(lyrics), at: start - 0.7, playing: true, artwork: art)
+        func frame() -> CGImage? { picture(ClipStage(mark: false), points, scale) }
+        let begun = Date() + 0.7
+        while Date() < begun { _ = frame() }  // settle in: particles and the first beat
 
-        let out = site.appendingPathComponent("previews")
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let ffmpeg = Process(), pipe = Pipe()
-        let size = (Int(points.width / 2), Int(points.height / 2))
+        let size = (Int(points.width * scale), Int(points.height * scale))
         ffmpeg.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        // Kept nearly whole while drawing, which has to run on time, and squeezed afterwards.
+        let rough = FileManager.default.temporaryDirectory.appendingPathComponent("\(getpid())-\(file.lastPathComponent).mkv")
+        defer { try? FileManager.default.removeItem(at: rough) }
         ffmpeg.arguments = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(size.0)x\(size.1)", "-r", "\(Int(fps))", "-i", "-",
-                            "-an", "-c:v", "libx264", "-preset", "slower", "-crf", "31", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-                            out.appendingPathComponent(entry.slug + ".mp4").path]
+                            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", rough.path]
         ffmpeg.standardInput = pipe
         try ffmpeg.run()
-        var bytes = [UInt8](repeating: 0, count: size.0 * size.1 * 4)
-        let begun = Date(), count = Int(fps * seconds)
-        var late = 0
+        // Encoding waits its turn, so it can't make the drawing late.
+        let writer = DispatchQueue(label: "gallery.writer")
+        let count = Int(fps * seconds)
+        var late = 0, last: CGImage?
         for k in 0..<count {
             let due = begun + Double(k) / fps
-            if due > Date() { Thread.sleep(until: due) } else if due.timeIntervalSinceNow < -0.1 { late += 1 }
-            guard let image = frame() else { continue }
-            bytes.withUnsafeMutableBytes { raw in
-                let context = CGContext(data: raw.baseAddress, width: size.0, height: size.1, bitsPerComponent: 8, bytesPerRow: size.0 * 4,
-                                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-                context?.draw(image, in: CGRect(x: 0, y: 0, width: size.0, height: size.1))
+            if due > Date() { Thread.sleep(until: due) }
+            // A frame that's too late repeats the last one, so the words stay on the beat.
+            let behind = due.timeIntervalSinceNow < -1 / fps && last != nil
+            if behind { late += 1 }
+            guard let image = behind ? last : frame() else { continue }
+            last = image
+            writer.async {
+                var bytes = [UInt8](repeating: 0, count: size.0 * size.1 * 4)
+                bytes.withUnsafeMutableBytes { raw in
+                    let context = CGContext(data: raw.baseAddress, width: size.0, height: size.1, bitsPerComponent: 8, bytesPerRow: size.0 * 4,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                    context?.draw(image, in: CGRect(x: 0, y: 0, width: size.0, height: size.1))
+                }
+                try? pipe.fileHandleForWriting.write(contentsOf: Data(bytes))
             }
-            try pipe.fileHandleForWriting.write(contentsOf: Data(bytes))
-            if k == count / 3 {
-                try NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.6])?
-                    .write(to: out.appendingPathComponent(entry.slug + ".jpg"))
+            if k == Int(still * fps) {
+                try NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.7])?
+                    .write(to: file.appendingPathExtension("jpg"))
             }
         }
+        writer.sync {}
         try pipe.fileHandleForWriting.close()
         ffmpeg.waitUntilExit()
-        guard ffmpeg.terminationStatus == 0 else { throw Refused("ffmpeg couldn't save \(entry.look.name)") }
-        print("\(entry.look.name)\(late > 0 ? " (\(late) frames late)" : "")")
+        guard ffmpeg.terminationStatus == 0 else { throw Refused("ffmpeg couldn't save \(look.name)") }
+        let squeeze = Process()
+        squeeze.executableURL = ffmpeg.executableURL
+        // A key frame every half second, so jumping into the middle is quick.
+        squeeze.arguments = ["ffmpeg", "-v", "error", "-y", "-i", rough.path, "-c:v", "libx264", "-preset", "slow", "-g", "\(Int(fps / 2))",
+                             "-crf", "\(quality)", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file.appendingPathExtension("mp4").path]
+        try squeeze.run()
+        squeeze.waitUntilExit()
+        guard squeeze.terminationStatus == 0 else { throw Refused("ffmpeg couldn't save \(look.name)") }
+        print("\(file.lastPathComponent)\(late > 0 ? " (\(late) of \(count) frames repeated)" : "")")
     }
+
+    /// Three and a half seconds of the look, from the end of one line into the next.
+    private static func draw(_ entry: Entry, _ index: Int, to site: URL) throws {
+        try record(entry.look, art: cover(index), lyrics: words, start: 12.3, seconds: 3.5, fps: 24, points: CGSize(width: 1120, height: 700), scale: 0.5,
+                   quality: 30, still: 1.15, to: site.appendingPathComponent("previews/\(entry.slug)"))
+    }
+
+    /// The looks on the home page's stage, with the cover each one wears there.
+    static let stage: [(name: String, cover: Int)] = [
+        ("Northern Lights", 3), ("Cut & Paste", 2), ("Chrome", 0), ("Camcorder", 0), ("Silk", 2), ("Halftone", 1), ("Diary", 2), ("Film Roll", 3),
+    ]
+
+    /// The home page's words: four bars at 120 beats a minute, a word to a beat, sung round and round. Every look
+    /// sings the same eight seconds, so the page can change look in the middle of a word.
+    static let pitch: String = {
+        let bars: [[(Double, String)]] = [[(0, "Lock"), (0.5, "your"), (1, "Mac")], [(2, "and"), (2.25, "let"), (2.5, "it"), (3, "sing")],
+                                          [(4, "Every"), (4.5, "word"), (5, "lands")], [(6, "right"), (6.25, "on"), (6.5, "the"), (7, "beat")]]
+        func stamp(_ t: Double, _ open: String, _ close: String) -> String { String(format: "%@%02d:%05.2f%@", open, Int(t) / 60, t.truncatingRemainder(dividingBy: 60), close) }
+        return (0..<3).flatMap { round in
+            bars.map { bar in
+                let at = 10 + Double(round) * 8
+                return stamp(at + bar[0].0, "[", "]") + bar.map { stamp(at + $0.0, "<", ">") + $0.1 }.joined(separator: " ") + " " + stamp(at + bar.last!.0 + 0.8, "<", ">")
+            }
+        }.joined(separator: "\n")
+    }()
 
     // MARK: Submissions
 

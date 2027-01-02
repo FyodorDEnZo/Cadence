@@ -79,11 +79,11 @@ if let at = args.firstIndex(of: "--pictures") {
     MainActor.assumeIsolated {
         let folder = URL(fileURLWithPath: args[at + 1])
         registerFonts()
-        let art = cover()
         let names = args.count > at + 2 ? Array(args[(at + 2)...]) : Presets.starters[0].members
         for name in names {
             guard let preset = Presets.builtIn.first(where: { $0.name == name }) else { print("no preset \(name)"); continue }
             Style.shared.v = preset.values(keeping: StyleValues())
+            let art = cover(Gallery.stage.first { $0.name == name }?.cover ?? 0)
             for (k, time) in [12.9, 14.22, 16.4].enumerated() {
                 player.pretend(song("test:1", "Lanterns"), LRC.parse(words), at: time, artwork: art)
                 let begun = Date()

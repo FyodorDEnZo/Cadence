@@ -4,6 +4,7 @@
 #
 #   scripts/gallery.sh                              after adding or changing a look
 #   scripts/gallery.sh --again                      draw every preview afresh
+#   scripts/gallery.sh stage [look…]               draw the home page's looks (docs/stage) afresh
 #   scripts/gallery.sh accept <submission> <name>   also add a look sent through GitHub, by that GitHub user
 set -e
 cd "$(dirname "$0")/.."
@@ -21,6 +22,12 @@ HOMES=$(mktemp -d "${TMPDIR:-/tmp}/cadence-gallery.XXXXXX")
 trap 'rm -rf "$HOMES"' EXIT
 gallery() { mkdir -p "$HOMES/$1"; CFFIXED_USER_HOME="$HOMES/$1" "$OUT/CadenceTests" --gallery "${@:2}"; }
 
+if [[ "$1" == stage ]]; then
+  pids=()
+  for i in 0 1; do gallery $i stage docs/stage $i 2 "${@:2}" & pids+=($!); done
+  for pid in $pids; do wait $pid; done
+  exit
+fi
 if [[ "$1" == accept ]]; then
   gallery 0 accept "$2" "$3" community
   shift 3
