@@ -983,48 +983,59 @@ enum Presets {
 extension Presets {
     typealias Item = (name: String, symbol: String, values: StyleValues)
 
-    /// The built-in presets in groups, so seventy-odd looks can be browsed a handful at a time.
-    static let groups: [(name: String, symbol: String, members: [String])] = [
+    typealias Section = (name: String, symbol: String, items: [Item])
+
+    /// The looks everyone starts with: few enough to browse, and a bit of everything. The rest of the library is on
+    /// the website (and in search), and joins the list once you add, favourite or pin it.
+    static let starters: [(name: String, symbol: String, members: [String])] = [
         ("Trending Edits", "flame.fill",
          ["Soft Focus", "Afterglow", "Camcorder", "Film Roll", "Halftone", "Cut & Paste", "Diary", "Cover Story"]),
-        ("Live Visuals", "sparkles.tv.fill", ["Visualizer"]),
-        ("Space & Light", "moon.stars.fill",
-         ["Nebula", "Tunnel", "Warp", "Ringed Planet", "Gravity Well", "Particle Hill", "Sunset Glow"]),
-        ("Sculptures", "cube.transparent",
-         ["Chrome", "Dot Globe", "Vortex", "Smear", "Helix", "Glass Swirl", "Clockwork"]),
-        ("Flow & Contours", "water.waves",
-         ["Contours", "Molten", "Terraces", "Silk", "Ink Drops", "Canyon", "Wood Grain"]),
-        ("Landscapes & Cities", "building.2.fill",
-         ["Voxel Land", "Wire Sea", "Night City", "Shoal", "Northern Lights", "Neon Dunes", "Glow Lagoon", "Paper Bird"]),
-        ("Journeys", "airplane", ["Freefall", "Light Hall"]),
-        ("Rooms & Grids", "square.grid.3x3.fill", ["TV Wall", "Neon Lattice"]),
-        ("Reel Edits", "scissors",
+        ("Live Visuals", "sparkles.tv.fill", ["Visualizer", "Nebula", "Northern Lights", "Chrome", "Night City", "Silk"]),
+        ("Edits & Moods", "scissors", ["Reel Edit", "Fisheye", "Late Night", "Night Drive", "Golden Hour", "Movie Subs"]),
+    ]
+    static let starterNames = Set(starters.flatMap(\.members))
+
+    /// Every built-in look by category, as the website shows them.
+    static let groups: [(name: String, members: [String])] = [
+        ("Trending Edits", starters[0].members),
+        ("Space & Light",
+         ["Nebula", "Visualizer", "Northern Lights", "Ringed Planet", "Gravity Well", "Particle Hill", "Sunset Glow", "Warp"]),
+        ("Sculptures", ["Chrome", "Dot Globe", "Vortex", "Smear", "Helix", "Glass Swirl", "Clockwork"]),
+        ("Flow & Contours", ["Silk", "Contours", "Molten", "Terraces", "Ink Drops", "Canyon", "Wood Grain"]),
+        ("Landscapes & Cities",
+         ["Night City", "Voxel Land", "Wire Sea", "Shoal", "Neon Dunes", "Glow Lagoon", "Paper Bird"]),
+        ("Tunnels & Grids", ["Tunnel", "Freefall", "Light Hall", "TV Wall", "Neon Lattice"]),
+        ("Reel Edits",
          ["Reel Edit", "Fan Edit", "Cinema Cut", "Poster Drop", "Highlighter", "Hype", "Glitchcore", "Movie Subs",
           "Late Night", "Fisheye", "Fisheye Visual"]),
-        ("Moods", "heart.text.square.fill",
+        ("Moods",
          ["Chill", "Love Letter", "Sad Hours", "Golden Hour", "Y2K", "Polaroid Days", "Mixtape", "Moonlit",
           "Snow Globe", "Monsoon", "Sakura", "Festival", "Bubblegum", "Ripple", "Zen Garden", "Love Note",
           "Night Drive", "Galaxy", "Synthwave"]),
-        ("Scenes", "photo.on.rectangle.angled",
+        ("Scenes",
          ["Late Show", "Stadium", "Art Gallery", "Times Square", "Channel 3", "Cosmos", "Sunset Beach", "High Peaks",
           "Open Road", "Neon Alley", "Deep Blue", "Enchanted", "Code Rain", "Front Page", "Text Thread",
           "Exit Ahead", "Console", "Comic Book", "Night Museum", "Stargazer", "Winter Peaks", "Drive-In", "Arcade",
           "Campfire"]),
     ]
 
-    /// Built-in presets by group, in order. Any preset not listed in a group lands in "More".
-    static var grouped: [(name: String, symbol: String, presets: [Preset])] {
-        let byName = Dictionary(builtIn.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        var result = groups.map { group in (group.name, group.symbol, group.members.compactMap { byName[$0] }) }
-        let listed = Set(groups.flatMap(\.members))
-        let rest = builtIn.filter { !listed.contains($0.name) }
-        if !rest.isEmpty { result.append(("More", "ellipsis.circle", rest)) }
+    private static let byName = Dictionary(builtIn.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+
+    /// Built-in looks in the lists: the starters, then any others you've added. The one in use is always there,
+    /// even if it came from a shuffle or a pin.
+    static func shown(keeping current: StyleValues) -> [(name: String, symbol: String, presets: [Preset])] {
+        var result = starters.map { ($0.name, $0.symbol, $0.members.compactMap { byName[$0] }) }
+        let added = PresetMemory.shared.added
+        let more = builtIn.filter {
+            !starterNames.contains($0.name) && (added.contains($0.name) || $0.values(keeping: current) == current)
+        }
+        if !more.isEmpty { result.append(("More Looks", "square.grid.2x2.fill", more)) }
         return result
     }
 
     /// What the preset lists show: favourites first, then each group, then the user's own.
-    static func sections(keeping current: StyleValues) -> [(name: String, symbol: String, items: [Item])] {
-        var sections: [(name: String, symbol: String, items: [Item])] = grouped.map { group in
+    static func sections(keeping current: StyleValues) -> [Section] {
+        var sections: [Section] = shown(keeping: current).map { group in
             (group.name, group.symbol, group.presets.map { ($0.name, $0.symbol, $0.values(keeping: current)) })
         }
         let custom = PresetStore.shared.custom.map { ($0.name, "star.fill", $0.values(keeping: current)) as Item }
@@ -1035,9 +1046,25 @@ extension Presets {
         return sections
     }
 
-    /// Every preset in menu order — favourites, then the groups, then the user's — as (name, symbol, values).
+    /// The looks that aren't in the lists, by category, so search finds them too.
+    static func hidden(keeping current: StyleValues) -> [Section] {
+        let listed = Set(shown(keeping: current).flatMap(\.presets).map(\.name))
+        return groups.map { group in
+            (group.name, "", group.members.compactMap { byName[$0] }.filter { !listed.contains($0.name) }
+                .map { ($0.name, $0.symbol, $0.values(keeping: current)) })
+        }
+    }
+
+    /// Every look in the lists, in menu order — favourites, then the groups, then the user's.
     static func all(keeping current: StyleValues) -> [Item] {
-        let list = grouped.flatMap(\.presets).map { ($0.name, $0.symbol, $0.values(keeping: current)) as Item }
+        ordered(shown(keeping: current).flatMap(\.presets), keeping: current)
+    }
+
+    /// Every look there is, in the lists or not.
+    static func library(keeping current: StyleValues) -> [Item] { ordered(builtIn, keeping: current) }
+
+    private static func ordered(_ presets: [Preset], keeping current: StyleValues) -> [Item] {
+        let list = presets.map { ($0.name, $0.symbol, $0.values(keeping: current)) as Item }
             + PresetStore.shared.custom.map { ($0.name, "star.fill", $0.values(keeping: current)) as Item }
         let favourites = PresetMemory.shared.favourites
         return list.filter { favourites.contains($0.name) } + list.filter { !favourites.contains($0.name) }
@@ -1056,7 +1083,7 @@ extension Presets {
             return v
         }
         let target = plain(current)
-        if let match = all(keeping: current).first(where: { plain($0.values) == target }) {
+        if let match = library(keeping: current).first(where: { plain($0.values) == target }) {
             return (match.values.stageLayout, match.name)
         }
         return (StyleValues().stageLayout, nil)
@@ -1064,7 +1091,7 @@ extension Presets {
 
     /// The name of the preset the current look matches, if any.
     static func current() -> String? {
-        all(keeping: Style.shared.v).first { $0.values == Style.shared.v }?.name
+        library(keeping: Style.shared.v).first { $0.values == Style.shared.v }?.name
     }
 
     /// Steps through the presets (from the first or last, if the current look isn't a preset) and flashes the
@@ -1095,6 +1122,11 @@ final class PresetMemory: ObservableObject {
     @Published private(set) var rules: [String: String] {  // "song:<id>" or "artist:<name>" → preset name
         didSet { UserDefaults.standard.set(rules, forKey: "presetRules") }
     }
+    /// Looks from the library you've added to the starting ones, by name.
+    @Published private(set) var added: Set<String> {
+        didSet { UserDefaults.standard.set(added.sorted(), forKey: Self.addedKey) }
+    }
+    private static let addedKey = "addedLooks"
     /// Readable names for pinned rules, so the manager can show a song title instead of an opaque id.
     private var ruleLabels: [String: String] {
         didSet { UserDefaults.standard.set(ruleLabels, forKey: "presetRuleLabels") }
@@ -1106,10 +1138,33 @@ final class PresetMemory: ObservableObject {
         favourites = Set(UserDefaults.standard.stringArray(forKey: "favouritePresets") ?? [])
         rules = UserDefaults.standard.dictionary(forKey: "presetRules") as? [String: String] ?? [:]
         ruleLabels = UserDefaults.standard.dictionary(forKey: "presetRuleLabels") as? [String: String] ?? [:]
+        added = []
+        if let saved = UserDefaults.standard.stringArray(forKey: Self.addedKey) {
+            added = Set(saved)
+        } else {
+            // The lists used to hold every look. The ones you favourited, pinned or are using stay in them.
+            let using = Presets.builtIn.first { $0.values(keeping: Style.shared.v) == Style.shared.v }?.name
+            let kept = favourites.union(rules.values).union([using].compactMap { $0 })
+            added = Set(Presets.builtIn.map(\.name)).intersection(kept).subtracting(Presets.starterNames)
+            UserDefaults.standard.set(added.sorted(), forKey: Self.addedKey)
+        }
+    }
+
+    /// Puts a library look in the lists. Starting looks and your own presets are there already.
+    func add(_ name: String) {
+        guard !Presets.starterNames.contains(name), !added.contains(name),
+              Presets.builtIn.contains(where: { $0.name == name }) else { return }
+        added.insert(name)
+    }
+
+    /// Takes an added look out of the lists. Songs pinned to it still use it.
+    func remove(_ name: String) {
+        added.remove(name)
+        favourites.remove(name)
     }
 
     func toggleFavourite(_ name: String) {
-        if favourites.contains(name) { favourites.remove(name) } else { favourites.insert(name) }
+        if favourites.contains(name) { favourites.remove(name) } else { favourites.insert(name); add(name) }
     }
 
     private func songKey(_ track: Track) -> String { "song:" + track.id }
@@ -1136,6 +1191,7 @@ final class PresetMemory: ObservableObject {
             ruleLabels[key] = nil
         } else if let name = Presets.current() {
             rules[key] = name
+            add(name)
             ruleLabels[key] = artist ? track.artist : "\(track.title) — \(track.artist)"
             // This look now belongs to the pin, so the next ordinary song goes back to the usual one.
             if usual == nil { usual = Style.shared.v }
@@ -1182,7 +1238,7 @@ final class PresetMemory: ObservableObject {
             self.applied = nil
         }
         if let name = rule(for: track),
-           let preset = Presets.all(keeping: style.v).first(where: { $0.name == name }) {
+           let preset = Presets.library(keeping: style.v).first(where: { $0.name == name }) {
             if usual == nil { usual = style.v }
             if preset.values != style.v { style.v = preset.values }
             applied = preset.values
@@ -1193,10 +1249,9 @@ final class PresetMemory: ObservableObject {
         }
         // Shuffle: a song with no pinned look gets a different favourite (or visual, with no favourites).
         if rule(for: track) == nil && style.v.shuffleLooks {
-            let everything = Presets.all(keeping: style.v)
+            let everything = Presets.library(keeping: style.v)
             let liked = everything.filter { favourites.contains($0.name) }
-            let visuals = Set(Presets.groups.prefix(7).flatMap(\.members))
-            let pool = (liked.isEmpty ? everything.filter { visuals.contains($0.name) } : liked)
+            let pool = (liked.isEmpty ? everything.filter { Visuals.tags.contains($0.values.stageBackground) } : liked)
                 .filter { $0.values != style.v }
             if let pick = pool.randomElement() {
                 var values = pick.values
@@ -1329,14 +1384,15 @@ struct PresetPicker: View {
                     get: { open.contains(section.name) || section.items.contains { $0.values == style.v } },
                     set: { if $0 { open.insert(section.name) } else { open.remove(section.name) } }
                 )) {
-                    grid(section.items, blurbs, custom: section.name == "Your Presets" ? custom : [])
+                    grid(section.items, blurbs, custom: custom)
                 } label: {
                     Label("\(section.name)  \(Text("\(section.items.count)").foregroundStyle(.secondary))", systemImage: section.symbol)
                         .font(.headline)
                 }
             }
         } else {
-            let found = Presets.search(query, in: sections, blurbs: blurbs)
+            // Every look, not just the ones in the lists; using one adds it.
+            let found = Presets.search(query, in: sections + Presets.hidden(keeping: style.v), blurbs: blurbs)
             if found.isEmpty {
                 Text("No looks match “\(query)”.").foregroundStyle(.secondary)
             } else {
@@ -1349,13 +1405,20 @@ struct PresetPicker: View {
             Button("Save", action: save).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         HStack {
-            Button("Share This Look…") {
-                let name = newName.trimmingCharacters(in: .whitespaces)
-                LookFile.export(CustomPreset(name: name.isEmpty ? Presets.current() ?? "My Look" : name, values: style.v))
-            }
-            .help("Saves the look on screen now as a file anyone with Cadence can open")
+            Button("Get More Looks…") { NSWorkspace.shared.open(Website.looks) }
+                .help("Opens Cadence's website, where one click adds a look")
+            Button("Share This Look…") { LookFile.export(onScreen) }
+                .help("Saves the look on screen now as a file anyone with Cadence can open")
             Button("Add a Shared Look…") { LookFile.pick() }
         }
+        Button("Send This Look to the Website…") { LookFile.submit(onScreen) }
+            .help("Suggest the look on screen now for everyone to use")
+    }
+
+    /// The look on screen now, under the name typed above, its own, or "My Look".
+    private var onScreen: CustomPreset {
+        let name = newName.trimmingCharacters(in: .whitespaces)
+        return CustomPreset(name: name.isEmpty ? Presets.current() ?? "My Look" : name, values: style.v)
     }
 
     private func grid(_ items: [Presets.Item], _ blurbs: [String: String], custom: Set<String>) -> some View {
@@ -1363,7 +1426,14 @@ struct PresetPicker: View {
             ForEach(items, id: \.name) { item in
                 card(item.name, item.symbol, blurbs[item.name] ?? "Your look", item.values)
                     .overlay(alignment: .topTrailing) {
-                        if custom.contains(item.name) { tools(item.name) }
+                        if custom.contains(item.name) {
+                            tools(item.name)
+                        } else if memory.added.contains(item.name) {
+                            tool("xmark.circle.fill", "Take \(item.name) out of this list. Search and the website still have it.") {
+                                memory.remove(item.name)
+                            }
+                            .padding(6)
+                        }
                     }
             }
         }
@@ -1420,7 +1490,10 @@ struct PresetPicker: View {
     private func card(_ name: String, _ symbol: String, _ blurb: String, _ values: StyleValues) -> some View {
         let selected = style.v == values
         let favourite = memory.favourites.contains(name)
-        return Button { style.v = values } label: {
+        return Button {
+            style.v = values
+            memory.add(name)
+        } label: {
             VStack(alignment: .leading, spacing: 4) {
                 PresetThumb(values: values, symbol: symbol, size: CGSize(width: 136, height: 76), live: hovered == name)
                     .font(.title3)

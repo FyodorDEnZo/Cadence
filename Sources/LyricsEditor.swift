@@ -122,7 +122,7 @@ final class LyricsDraft: ObservableObject {
             original = ""; loaded = ""; text = ""; note = ""; wordStamps = false
             return
         }
-        original = UserLyrics.load(playing.id) ?? SongTiming.shared.tapped(playing.id) ?? LyricsStore.load(playing.id)
+        original = UserLyrics.load(playing.id) ?? SongTiming.shared.tapped(playing.id) ?? LyricsStore.load(playing.id).map(LRC.unnamed)
             ?? LRC.text(lyrics)
         wordStamps = same && wordStamps && hasWordStamps
         loaded = wordStamps ? original : LRC.withoutWordStamps(original)

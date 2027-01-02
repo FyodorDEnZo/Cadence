@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Looks for Cadence — lyric themes for your Mac lock screen</title>
+<meta name="description" content="Nearly 100 free looks for Cadence, with moving previews. Add one to your Mac in one click.">
+<meta property="og:title" content="Looks for Cadence">
+<meta property="og:description" content="Nearly 100 free lyric looks for your Mac lock screen. One click to add.">
+<meta property="og:image" content="https://fyodordenzo.github.io/Cadence/social-preview.png?v=2">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--fg:#f4f4f5;--mute:#a1a1aa;--line:#1f1f23;--pink:#f43f7a;--violet:#8b5cf6;--amber:#fbbf24;
+--display:'Bricolage Grotesque',system-ui,sans-serif;--body:'Instrument Sans',system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font:400 17px/1.55 var(--body);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;align-items:stretch;height:64px;border-bottom:1px solid var(--line)}
+nav .logo{display:flex;align-items:center;gap:10px;padding-left:28px;font:800 22px var(--display);letter-spacing:-.03em}
+nav .logo i{width:22px;height:22px;border-radius:6px;background:conic-gradient(from 200deg,var(--violet),var(--pink),var(--amber),var(--violet))}
+nav .r{display:flex;align-items:stretch}
+nav .r a{display:flex;align-items:center;padding:0 28px;font-size:15px;border-left:1px solid var(--line)}
+nav .r a.buy{background:#fff;color:#000;font-weight:600}
+nav .r a.buy:hover{background:#e4e4e7}
+header.wrap{padding:64px 24px 36px}
+h1{font:800 clamp(44px,7vw,84px)/.95 var(--display);letter-spacing:-.045em}
+header p{max-width:600px;margin-top:20px;color:var(--mute);font-size:19px}
+
+/* search and categories stay in reach while you scroll */
+.tools{position:sticky;top:0;z-index:10;background:rgba(0,0,0,.86);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:14px 0}
+.tools .wrap{display:flex;gap:14px;align-items:center}
+#q{flex:0 0 250px;height:42px;padding:0 16px;border-radius:999px;border:1px solid #3f3f46;background:#101013}
+#q::placeholder{color:#8b8b94}
+#groups{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:4px}
+#groups button{flex:none;height:36px;padding:0 15px;border-radius:999px;border:1px solid #2a2a30;background:none;font-size:15px;cursor:pointer;color:#d4d4d8}
+#groups button:hover{background:#18181b}
+#groups button[aria-pressed=true]{background:#fff;color:#000;border-color:#fff}
+
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:36px 24px;padding:32px 0 90px;list-style:none}
+.look{scroll-margin-top:96px;border-radius:16px}
+.look:target{outline:2px solid var(--amber);outline-offset:8px}
+.shot{position:relative;aspect-ratio:8/5;border-radius:14px;overflow:hidden;background:#101013}
+.shot img,.shot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shot video{opacity:0;transition:opacity .25s}
+.shot video.on{opacity:1}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-top:13px}
+h2{font:700 20px/1.25 var(--display);letter-spacing:-.02em}
+h2 a:hover{text-decoration:underline;text-underline-offset:4px}
+.about{color:var(--mute);font-size:15px;line-height:1.45;margin-top:3px}
+.add{flex:none;height:38px;padding:0 17px;border-radius:999px;background:#fff;color:#000;font-weight:600;font-size:15px;display:flex;align-items:center}
+.add:hover{background:#e4e4e7}
+.none{padding:60px 0 120px;color:var(--mute);font-size:19px}
+
+/* browsers can't say whether the app opened, so help is offered either way */
+#help{position:fixed;z-index:20;left:50%;bottom:22px;transform:translateX(-50%);width:min(620px,calc(100vw - 32px));background:#18181b;border:1px solid #3f3f46;border-radius:16px;padding:16px 46px 16px 20px;font-size:15px;box-shadow:0 20px 60px #000}
+#help b{font-weight:600}
+#help a,#help button.link{color:var(--amber);text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0;cursor:pointer}
+#help .x{position:absolute;right:8px;top:8px;width:34px;height:34px;background:none;border:0;font-size:20px;cursor:pointer;color:var(--mute)}
+
+.yours{border-top:1px solid var(--line);padding:70px 0 80px}
+.yours h2{font:800 clamp(34px,4.5vw,54px)/1 var(--display);letter-spacing:-.04em}
+.yours p{color:var(--mute);max-width:620px;margin-top:18px}
+footer{border-top:1px solid var(--line);padding:28px 0;color:#8b8b94;font-size:14px}
+footer a:hover{color:#fff}
+@media(max-width:760px){nav .logo{padding-left:16px}nav .r a{padding:0 16px}nav .r a.home{display:none}header.wrap{padding:44px 24px 26px}.tools .wrap{flex-direction:column;align-items:stretch}#q{flex:none;height:44px}}
+</style>
+</head>
+<body>
+<nav>
+  <a class="logo" href="../"><i></i>cadence</a>
+  <div class="r"><a class="home" href="../#features">Features</a><a class="buy" href="https://github.com/FyodorDEnZo/Cadence/releases/latest">Download Cadence</a></div>
+</nav>
+
+<header class="wrap">
+  <h1>Looks</h1>
+  <p>Every one is free. Press Add and Cadence opens and asks before it changes anything.</p>
+</header>
+
+<div class="tools"><div class="wrap">
+  <input id="q" type="search" placeholder="Find a look: neon, rain…" aria-label="Find a look">
+  <div id="groups" role="group" aria-label="Categories"></div>
+</div></div>
+
+<main class="wrap">
+  <ul id="grid"></ul>
+  <p class="none" id="none" role="status" hidden></p>
+  <noscript><p class="none">This page needs JavaScript to show the looks.</p></noscript>
+</main>
+
+<section class="yours"><div class="wrap">
+  <h2>Made one yourself?</h2>
+  <p>In Cadence, set up a look you like, then choose Settings › Send This Look to the Website. It appears here with your GitHub name once it's approved.</p>
+</div></section>
+
+<div id="help" role="status" hidden>
+  <button class="x" aria-label="Close">×</button>
+  <b id="asked"></b> Nothing happened? You need <a href="https://github.com/FyodorDEnZo/Cadence/releases/latest">Cadence 1.4 or later</a>, or you can <button class="link" id="save">download the look</button> and open the file.
+</div>
+
+<footer><div class="wrap">Previews use made-up songs and covers. <a href="https://github.com/FyodorDEnZo/Cadence">Cadence on GitHub</a></div></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+let cards = [], group = 'All', chosen;
+
+// The look itself travels in the link, so adding one works offline and tells nobody.
+function link(look) {
+  const bytes = new TextEncoder().encode(JSON.stringify(look));
+  return 'cadence://add?look=' + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function make(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text) element.textContent = text;  // names and descriptions come from other people: never as HTML
+  return element;
+}
+
+function card(item) {
+  const box = make('li', 'look'), shot = make('div', 'shot'), name = item.look.name;
+  box.id = item.slug;
+  const image = make('img');
+  image.loading = 'lazy'; image.alt = ''; image.src = `previews/${item.slug}.jpg`;
+  const video = make('video');
+  Object.assign(video, {muted: true, loop: true, playsInline: true, preload: 'none'});
+  video.dataset.src = `previews/${item.slug}.mp4`;
+  video.setAttribute('aria-hidden', 'true');
+  video.addEventListener('playing', () => video.classList.add('on'));
+  shot.append(image, video);
+  const row = make('div', 'row'), words = make('div'), title = make('h2'), anchor = make('a', '', name);
+  anchor.href = '#' + item.slug;
+  title.append(anchor);
+  words.append(title, make('p', 'about', item.about + (item.by ? `${item.about ? ' · ' : ''}by ${item.by}` : '')));
+  const add = make('a', 'add', 'Add');
+  add.href = link(item.look);
+  add.setAttribute('aria-label', `Add ${name} to Cadence`);
+  add.addEventListener('click', () => {
+    chosen = item.look;
+    $('asked').textContent = `Opening ${name} in Cadence.`;
+    $('help').hidden = false;
+  });
+  row.append(words, add);
+  box.append(shot, row);
+  box.addEventListener('mouseenter', () => play(video));
+  box.addEventListener('mouseleave', () => { if (still.matches) video.pause(); });
+  return {item, box, video, text: plain([name, item.about, item.group, item.by || ''].join(' '))};
+}
+
+function play(video) {
+  if (!video.src) video.src = video.dataset.src;
+  video.play().catch(() => {});
+}
+
+// Only what's on screen moves, and with Reduce Motion only what's pointed at.
+const watcher = new IntersectionObserver(entries => entries.forEach(entry => {
+  const video = entry.target.querySelector('video');
+  if (entry.isIntersecting && !still.matches) play(video); else video.pause();
+}), {threshold: .5});
+
+function filter() {
+  const words = plain($('q').value).split(/\s+/).filter(Boolean);
+  let count = 0;
+  for (const c of cards) {
+    const show = (group === 'All' || c.item.group === group) && words.every(w => c.text.includes(w));
+    c.box.hidden = !show;
+    count += show;
+  }
+  $('none').hidden = count > 0;
+  $('none').textContent = `No looks match${words.length ? ` “${$('q').value.trim()}”` : ''}${group === 'All' ? '' : ` in ${group}`}.`;
+  for (const button of $('groups').children) button.setAttribute('aria-pressed', button.textContent === group);
+}
+
+$('q').addEventListener('input', filter);
+$('help').querySelector('.x').addEventListener('click', () => { $('help').hidden = true; });
+$('save').addEventListener('click', () => {
+  const file = make('a');
+  file.href = URL.createObjectURL(new Blob([JSON.stringify(chosen, null, 2)], {type: 'application/octet-stream'}));
+  file.download = chosen.name.replace(/[\/:]/g, '-') + '.cadencelook';
+  file.click();
+  setTimeout(() => URL.revokeObjectURL(file.href), 1000);
+});
+
+// A link to one look (…/looks/#nebula) has to work after the list arrives, and whatever is filtered.
+function jump() {
+  const target = cards.find(c => '#' + c.item.slug === location.hash);
+  if (!target) return;
+  if (target.box.hidden) { group = 'All'; $('q').value = ''; filter(); }
+  target.box.scrollIntoView({block: 'center'});
+}
+addEventListener('hashchange', jump);
+
+fetch('looks.json').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(({looks}) => {
+  cards = looks.map(card);
+  $('grid').append(...cards.map(c => c.box));
+  for (const name of ['All', ...new Set(looks.map(l => l.group))]) {
+    const button = make('button', '', name);
+    button.type = 'button';
+    button.addEventListener('click', () => { group = name; filter(); });
+    $('groups').append(button);
+  }
+  filter();
+  cards.forEach(c => watcher.observe(c.box));
+  if (location.hash) { location.replace(location.hash); jump(); }
+}).catch(() => {
+  $('none').hidden = false;
+  $('none').textContent = "The looks couldn't be loaded. Check your connection and reload the page.";
+});
+</script>
+</body>
+</html>

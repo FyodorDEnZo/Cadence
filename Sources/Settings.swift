@@ -136,8 +136,13 @@ struct SettingsView: View {
                 if style.v.autoSync && AutoSync.shared.offset != 0 {
                     LabeledContent("Auto correction") { Text(String(format: "%+.1f s", AutoSync.shared.offset)) }
                 }
+                if let source = player.lyricsSource { LabeledContent("Lyrics from", value: source) }
                 HStack {
                     Button("Search lyrics again") { player.searchAgain() }
+                    Button("Find other lyrics…") {
+                        DistributedNotificationCenter.default().post(name: .init("local.cadence.findlyrics"), object: nil)
+                    }
+                    .disabled(player.track == nil)
                     if player.canUndoSearch { Button("Go back to the last lyrics") { player.undoSearch() } }
                 }
             }

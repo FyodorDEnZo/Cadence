@@ -24,8 +24,9 @@ guard inside(support), inside(Log.fileURL) else {
 let args = CommandLine.arguments
 let domain = ProcessInfo.processInfo.processName
 if !args.contains("--again") { UserDefaults.standard.removePersistentDomain(forName: domain) }
-if !args.contains("--again") && !args.contains("--pictures") {
-    UserDefaults.standard.set(["artist:x": "Old", "song:youtube:q": "Vinyl"], forKey: "presetRules")
+if !args.contains("--again") && !args.contains("--pictures") && !args.contains("--gallery") && !args.contains("--lyrics") {
+    UserDefaults.standard.set(["artist:x": "Old", "song:youtube:q": "Vinyl", "artist:z": "Helix"], forKey: "presetRules")
+    UserDefaults.standard.set(["Vortex", "Nebula"], forKey: "favouritePresets")
 }
 
 let player = NowPlaying.shared
@@ -43,25 +44,9 @@ let words = """
 
 // MARK: Pictures
 
-@MainActor func cover() -> NSImage {
-    let renderer = ImageRenderer(content: ZStack {
-        LinearGradient(colors: [Color(hex: "#FF6A3D"), Color(hex: "#7A1FA2"), Color(hex: "#10204F")], startPoint: .topLeading, endPoint: .bottomTrailing)
-        Circle().fill(Color(hex: "#FFE3A8")).frame(width: 250).offset(x: 90, y: -110)
-        Ellipse().fill(Color(hex: "#17102E")).frame(width: 300, height: 420).offset(x: -60, y: 190)
-        Circle().fill(Color(hex: "#2A1B4A")).frame(width: 170).offset(x: -60, y: -40)
-    }.frame(width: 640, height: 640))
-    return renderer.nsImage!
-}
-
-@MainActor func picture<V: View>(_ view: V, _ size: CGSize, _ scale: CGFloat = 1) -> CGImage? {
-    let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height))
-    renderer.scale = scale
-    return renderer.cgImage
-}
-
 /// A whole window with its real controls, which ImageRenderer can't draw.
 @MainActor func window<V: View>(_ view: V, to file: URL) {
-    let host = NSHostingView(rootView: view)
+    let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView = host
     RunLoop.main.run(until: Date() + 1.5)
@@ -70,13 +55,32 @@ let words = """
     try? rep.representation(using: .png, properties: [:])?.write(to: file)
 }
 
+// --lyrics <title> <artist> <seconds>: what Find Other Lyrics gets from the real services.
+if let at = args.firstIndex(of: "--lyrics") {
+    let wanted = Track(id: "test:find", title: args[at + 1], artist: args[at + 2], album: "", duration: Double(args[at + 3]) ?? 0, artworkURL: nil)
+    Task {
+        let (found, failures) = await LRCLib.choices(title: wanted.title, artist: wanted.artist, for: wanted)
+        for choice in found {
+            print("\(choice.source) | \(choice.title) | \(choice.artist) | \(LyricsFinder.length(choice.length, song: wanted.duration)) | \(choice.rank) | \(LRC.parse(choice.lrc).count) lines")
+        }
+        print("\(found.count) found, couldn't reach: \(failures)")
+        exit(0)
+    }
+    RunLoop.main.run()
+}
+
+if let at = args.firstIndex(of: "--gallery") {
+    let ok = MainActor.assumeIsolated { Gallery.run(Array(args[(at + 1)...])) }
+    UserDefaults.standard.removePersistentDomain(forName: domain)
+    exit(ok ? 0 : 1)
+}
+
 if let at = args.firstIndex(of: "--pictures") {
     MainActor.assumeIsolated {
         let folder = URL(fileURLWithPath: args[at + 1])
-        for font in (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: "Fonts"), includingPropertiesForKeys: nil)) ?? []
-        where font.pathExtension == "ttf" { CTFontManagerRegisterFontsForURL(font as CFURL, .process, nil) }
+        registerFonts()
         let art = cover()
-        let names = args.count > at + 2 ? Array(args[(at + 2)...]) : Presets.groups[0].members
+        let names = args.count > at + 2 ? Array(args[(at + 2)...]) : Presets.starters[0].members
         for name in names {
             guard let preset = Presets.builtIn.first(where: { $0.name == name }) else { print("no preset \(name)"); continue }
             Style.shared.v = preset.values(keeping: StyleValues())
@@ -107,6 +111,13 @@ if let at = args.firstIndex(of: "--pictures") {
         let card = LyricCardModel()
         card.refresh()
         window(LyricCardView(model: card), to: folder.appendingPathComponent("window-card.png"))
+        let finder = LyricsFinder()
+        finder.follow(song("test:1", "Lanterns (Official Video)"))
+        finder.pretend([("LRCLIB", 200.0), ("NetEase", 214.0), ("KuGou", 199.0)].map { source, length in
+            LRCLib.Choice(source: source, title: "Lanterns", artist: "The Examples", length: length, lrc: words, rank: source == "NetEase" ? .wordTimed : .community)
+        })
+        window(LyricsFinderView(finder: finder), to: folder.appendingPathComponent("window-finder.png"))
+        window(Form { Section { PresetPicker() } }.formStyle(.grouped).frame(width: 560, height: 760), to: folder.appendingPathComponent("window-looks.png"))
         window(WelcomeView(preview: {}, iconVisible: { true }, done: {}), to: folder.appendingPathComponent("window-welcome.png"))
     }
     UserDefaults.standard.removePersistentDomain(forName: domain)
@@ -180,6 +191,32 @@ player.searchAgain()
 check(!player.canUndoSearch && player.currentLyricLine() == "mine", "your own lyrics aren't replaced by a search")
 UserLyrics.remove(first.id)
 
+// MARK: Choosing lyrics
+
+let tagged = LRC.named(words, "NetEase")
+check(LRC.source(tagged) == "NetEase" && LRC.source(words) == nil && LRC.unnamed(tagged) == words && LRC.unnamed(words) == words, "lyrics remember where they came from")
+check(LRC.parse(tagged).count == 5, "without it showing as a line")
+func version(_ source: String, _ lrc: String, _ length: Double = 200) -> LRCLib.Choice {
+    LRCLib.Choice(source: source, title: "Lanterns", artist: "The Examples", length: length, lrc: LRC.named(lrc, source), rank: .of(lrc, fromBackup: false))
+}
+let second = song("test:pick")
+LyricsStore.save(words, for: second.id)
+player.pretend(second, parsed)
+let pick = version("KuGou", "[00:03.00] <00:03.00>Another <00:03.50>version")
+player.use(pick, for: first)
+check(player.lyrics.count == 5, "a choice for another song is ignored")
+player.use(pick, for: second)
+check(player.lyrics.count == 1 && player.lyricsSource == "KuGou, timed word by word" && LyricsStore.checked(second.id), "picked lyrics show, and say where they're from")
+player.use(version("LRCLIB", "[00:05.00] Third"), for: second)
+player.undoSearch()
+check(player.lyrics.count == 5 && LyricsStore.load(second.id) == words && player.lyricsSource == "Downloaded", "going back after two picks restores the first lyrics")
+UserLyrics.save("[00:01.00] mine", for: second.id)
+player.use(pick, for: second)
+check(LyricsStore.load(second.id) == words && player.hasOwnLyrics && player.lyricsSource == "Your own edit", "your own lyrics are never replaced")
+UserLyrics.remove(second.id)
+check(LRCLib.different([pick, pick, version("LRCLIB", words)]).count == 2, "copies are listed once")
+check(pick.opening == "Another version" && LyricsFinder.length(215, song: 200) == "3:35, 15 s longer" && LyricsFinder.length(201, song: 200) == "3:21", "choices show their first words and length")
+
 // MARK: Lyrics editor
 
 let a = song("test:a"), b = song("test:b")
@@ -211,12 +248,30 @@ check(player.currentLyricLine() == "alpha one", "going back to the downloaded ly
 
 // MARK: Presets, sharing and search
 
+check(memory.added == ["Helix", "Vortex"], "looks you'd pinned or favourited stay in the shorter list")
+func listed() -> [String] { Presets.all(keeping: Style.shared.v).map(\.name) }
+check(Presets.starterNames.count == 20 && listed().count == 22, "everyone starts with 20 looks")
+memory.toggleFavourite("Molten")
+check(listed().contains("Molten"), "a favourite joins the list")
+memory.remove("Molten")
+check(!listed().contains("Molten") && !memory.favourites.contains("Molten"), "and can be taken out again")
+memory.add("Nebula"); memory.add("No Such Look")
+check(memory.added == ["Helix", "Vortex"], "only looks from the library are added")
+let mine = Style.shared.v
+Style.shared.v = Presets.builtIn.first { $0.name == "Canyon" }!.values(keeping: mine)
+check(listed().contains("Canyon") && Presets.current() == "Canyon", "the look in use is always listed")
+Presets.step(1)
+check(memory.favourites.contains(Presets.current() ?? ""), "next look goes to a favourite")
+Style.shared.v = mine
+memory.toggleFavourite("Vortex"); memory.toggleFavourite("Nebula")
+
 store.save("Old", Style.shared.v)
 store.save("Taken", StyleValues())
 memory.toggleFavourite("Old")
 check(!store.rename("Old", to: "Taken") && !store.rename("Old", to: " ") && !store.rename("Old", to: "Nebula"), "a preset can't take a name in use")
 check(store.rename("Old", to: " New ") && memory.favourites.contains("New") && memory.rules["artist:x"] == "New", "favourites and pins follow a rename")
 memory.unpin("song:youtube:q")
+memory.unpin("artist:z")
 check(memory.pinnedRules.count == 1, "a pinned look can be removed")
 
 var look = Presets.builtIn.first { $0.name == "Cut & Paste" }!.values(keeping: StyleValues())
@@ -232,10 +287,26 @@ let wild = try! LookFile.decode(Data(#"{"cadenceLook":1,"name":"\u0007","values"
 check(wild.name == "Shared Look" && wild.values.linesShown == 9 && wild.values.stageFontSize == 40 && wild.values.motion == 1, "wild numbers are held in range")
 check(LookFile.freeName("Dusk", taken: ["Dusk", "Dusk 2"]) == "Dusk 3", "a taken name gets a number")
 
+let code = try! LookFile.code(CustomPreset(name: "Dusk & Söhne", values: look))
+let sent = try! LookFile.decode(code: code)
+check(sent.name == "Dusk & Söhne" && sent.values == back.values, "a look fits in a link and comes back the same")
+check(LookFile.code(in: URL(string: "cadence://add?look=\(code)")!) == code && LookFile.code(in: URL(string: "CADENCE://Add")!) == "", "add links are understood")
+check(LookFile.code(in: URL(string: "cadence://pause?look=x")!) == nil && LookFile.code(in: URL(string: "https://add?look=x")!) == nil, "and only those")
+check(["", "%%%", "e30", String(repeating: "A", count: 30_000)].allSatisfy { (try? LookFile.decode(code: $0)) == nil }, "damaged links are refused")
+let strangers = Presets.builtIn.filter { preset in
+    let values = preset.values(keeping: StyleValues())
+    return (try? LookFile.decode(code: LookFile.code(CustomPreset(name: preset.name, values: values)))).flatMap(LookFile.known)?.name != preset.name
+}
+check(strangers.isEmpty, "every built-in look is recognised from its link, so adding it makes no copy \(strangers.map(\.name))")
+check(LookFile.known(CustomPreset(name: "Nebula", values: back.values)) == nil, "another look with a built-in's name isn't taken for it")
+let form = Website.form(name: "A+B & C", code: code)
+let fields = Dictionary(uniqueKeysWithValues: URLComponents(url: form, resolvingAgainstBaseURL: false)!.queryItems!.map { ($0.name, $0.value ?? "") })
+check(fields["name"] == "A+B & C" && fields["code"] == code && form.absoluteString.contains("A%2BB") && form.absoluteString.count < 7000, "the form link carries the look")
+
 let names = Presets.builtIn.map(\.name)
 check(Set(names).count == names.count, "no two presets share a name")
 let grouped = Presets.groups.flatMap(\.members)
-check(Set(grouped).isSubset(of: names) && Presets.grouped.allSatisfy { $0.name != "More" }, "every preset is in a group (\(names.count) presets)")
+check(Set(grouped) == Set(names) && grouped.count == names.count, "every preset is in one group (\(names.count) presets)")
 let layouts = Set(StyleValues.layouts.map(\.0))
 let plainBackgrounds: Set = ["aurora", "album", "gradient", "custom", "black"]
 for preset in Presets.builtIn {
@@ -246,12 +317,48 @@ for preset in Presets.builtIn {
 }
 check(Visuals.tags.allSatisfy { VisualLook.matched[$0] != nil && StyleValues.wallpapers.contains($0) }, "every visual has a matching lyric look")
 check(Welcome.shown || WelcomeView.starters.allSatisfy(names.contains), "the welcome guide's looks exist")
-let sections = Presets.sections(keeping: StyleValues())
+let sections = Presets.sections(keeping: StyleValues()) + Presets.hidden(keeping: StyleValues())
 let blurbs = Dictionary(uniqueKeysWithValues: Presets.builtIn.map { ($0.name, $0.blurb) })
 check(Presets.search("NEBULA", in: sections, blurbs: blurbs).first?.name == "Nebula", "preset search ignores case")
 let neon = Presets.search("neon", in: sections, blurbs: blurbs).map(\.name)
 check(neon.count > 3 && Set(neon).count == neon.count, "search reads descriptions, and lists each look once")
 check(Presets.search("zzz", in: sections, blurbs: blurbs).isEmpty && Presets.search("  ", in: sections, blurbs: blurbs).isEmpty, "no match, no results")
+
+check(Presets.search("wood", in: sections, blurbs: blurbs).first?.name == "Wood Grain", "and finds looks that aren't in the lists")
+
+// MARK: The website's looks
+
+MainActor.assumeIsolated {
+    let site = URL(fileURLWithPath: "docs/looks"), community = URL(fileURLWithPath: "community")
+    let entries = Gallery.builtIn + Gallery.community(community)
+    check((try? Data(contentsOf: site.appendingPathComponent("looks.json"))) == (try? Gallery.list(entries)), "the website's list is up to date (if not: scripts/gallery.sh)")
+    let missing = entries.filter { entry in
+        ["mp4", "jpg"].contains { !FileManager.default.fileExists(atPath: site.appendingPathComponent("previews/\(entry.slug).\($0)").path) }
+    }
+    check(missing.isEmpty, "every look has a preview\(missing.isEmpty ? "" : ", but not " + missing.map(\.look.name).joined(separator: ", "))")
+    check(Set(entries.map(\.slug)).count == entries.count, "no two looks share a web address")
+
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cadence-community-\(getpid())")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    func form(_ name: String, _ code: String, _ about: String = "Warm <b>paper</b>") -> String {
+        "### Name\r\n\r\n\(name)\r\n\r\n### Describe it\r\n\r\n\(about)\r\n\r\n### Look code\r\n\r\n```text\r\n\(code)\r\n```\r\n"
+    }
+    var fresh = StyleValues()
+    fresh.stageBackground = "silk"; fresh.stageLayout = "collage"; fresh.customHex = "#123456"
+    let good = try! LookFile.code(CustomPreset(name: "x", values: fresh))
+    let taken = try? Gallery.accept(form("../Dusk Silk!", good), by: "octo-cat", into: folder)
+    let filed = Gallery.community(folder).first
+    check(taken?.slug == "dusk-silk" && filed?.look.values == fresh && filed?.by == "octo-cat" && filed?.about == "Warm <b>paper</b>", "a submitted look is filed under a safe name")
+    @MainActor func turned(_ body: String, _ by: String = "octo-cat") -> Bool { (try? Gallery.accept(body, by: by, into: folder)) == nil }
+    fresh.customHex = "#654321"
+    let other = try! LookFile.code(CustomPreset(name: "x", values: fresh))
+    check(turned(form("dusk silk", other)) && turned(form("Nebula", other)), "a name in use is turned down")
+    check(turned(form("Copy", good)), "so is a copy")
+    fresh.stageBackground = "nowhere"
+    check(turned(form("Lost", try! LookFile.code(CustomPreset(name: "x", values: fresh)))) && turned(form("Bad", "abc")) && turned("") && turned(form("!!!", other)), "and a broken look")
+    check(turned(form("Ok", other), "a b/c"), "and a made-up author")
+    check(Gallery.community(folder).count == 1, "nothing turned down is kept")
+}
 
 // MARK: Lyric cards
 

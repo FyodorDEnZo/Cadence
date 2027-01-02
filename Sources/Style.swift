@@ -218,7 +218,7 @@ extension StyleValues {
     /// Backgrounds that no longer exist, for settings and saved presets from older builds.
     func withoutRetiredBackground() -> StyleValues {
         var v = self
-        if ["beatmix", "pixels", "pillars", "tunnel", "slices", "photos"].contains(v.stageBackground) {
+        if ["beatmix", "pixels", "pillars", "slices", "photos"].contains(v.stageBackground) {
             v.stageBackground = "motion"
         }
         return v

@@ -29,7 +29,7 @@
 
 ## One song, every way to read it
 
-| 🎤 **Word by word** | 🌌 **Moves with the beat** | 💡 **Edge light** | 🎛 **96 presets** |
+| 🎤 **Word by word** | 🌌 **Moves with the beat** | 💡 **Edge light** | 🎛 **Nearly 100 looks** |
 |---|---|---|---|
 | 17 word animations and 22 kinetic styles, timed to the voice. | Album-art wallpapers and 40+ generated visuals that hit on the real bass. | A glowing rim around the screen in album colours, on the lock screen or desktop. | One click, or shuffle a new look for every song. |
 
@@ -129,19 +129,20 @@ Works on any Mac with macOS 14 or later. Intel Macs use lighter visuals so the a
 
 - **Reel lyrics** — poster type built word by word, with slams, rises, echoes, colour blocks and blackouts.
 
-**Presets** — ninety-six looks in one click, in groups (the new Trending Edits: Soft Focus, Afterglow, Camcorder, Film Roll, Halftone,
-Cut & Paste, Diary and Cover Story; then Visualizer, Nebula, Voxel Land, Chrome, Dot Globe, Particle Hill, Fan Edit, Cinema Cut, Poster Drop, Reel Edit, Late Night, Fisheye, Fisheye Visual, Night Drive, Hype, Chill,
-Love Letter, Glitchcore, Movie Subs, Galaxy, Highlighter, Sad Hours, Golden Hour, Y2K,
-Polaroid Days, Mixtape, Moonlit, Late Show, Synthwave, Snow Globe, Monsoon, Sakura, Festival, Bubblegum, Stadium,
-Ripple, and 24 more, from Art Gallery to Zen Garden), plus your own. Switch from the menu bar, or on the lock screen itself: ✨ opens the list, and the arrows beside it step through them.
-Presets come in groups, with a preview of each visual that moves when you point at it; turn on **Shuffle**
+**Presets** — whole looks in one click. Cadence starts with twenty, from Trending Edits like Soft Focus, Camcorder and Cut & Paste to
+Nebula, Chrome, Reel Edit and Night Drive, and [nearly 80 more are on the website](https://fyodordenzo.github.io/Cadence/looks/) with moving previews. Press **Add**
+there and Cadence asks, then puts the look in your list; 🎤 › Presets › **Get More Looks…** takes you there. Search in Settings finds every look too, even offline.
+Switch from the menu bar, or on the lock screen itself: ✨ opens the list, and the arrows beside it step through them. Turn on **Shuffle**
 to give every new song a different favourite look. Heart your favourites to put them first and keep the arrows among them, and pin a preset to a song or artist
-to have it come back whenever they play. Search finds a look by name or description.
+to have it come back whenever they play.
 **Share This Look** saves it as a small `.cadencelook` file; a friend double-clicks it to add it.
+**Send This Look to the Website** fills in a form on GitHub with your look; once it's approved, everyone can add it.
 
 **Getting the lyrics right**
 - Lyrics come from [LRCLIB](https://lrclib.net) (free, no account). Uploads are user-submitted, so Cadence
   picks the one whose timing agrees with the rest.
+- **Find Other Lyrics…** — when it picked the wrong song or found nothing, search with a title and artist you type and choose
+  from what each source has. The window and Settings › Timing say where the current lyrics came from, and you can go back.
 - **Every source at once** — LRCLIB, NetEase, KuGou and lyrics.ovh race, so the first good answer shows
   straight away, and a better one replaces it. A source that's down is skipped for two minutes.
 - **Saved lyrics** — timed lyrics are kept on disk, so songs you've played load instantly and work offline.
@@ -188,7 +189,7 @@ font on the Mac.
   in the menu and shows the lyrics full screen when you step away instead.
 - **Reduce Motion** — follows the Mac's setting with calmer versions of every look. Settings can turn that off.
 - **Links** — `cadence://preview`, `pause`, `next-look`, `previous-look`, `card`, `lyrics` and `settings` work from
-  Shortcuts, Raycast or a terminal (`open cadence://next-look`).
+  Shortcuts, Raycast or a terminal (`open cadence://next-look`). `cadence://add?look=…` offers a look, as the website does.
 - **Look shortcuts** — ⌃⌥] and ⌃⌥[ step through your favourite looks from anywhere; 🎤 › Presets can heart the
   current one.
 - **Welcome guide** on first launch, explaining the permissions and where the 🎤 lives (🎤 › Welcome Guide…).
@@ -237,6 +238,9 @@ scripts/test.sh
 Runs the checks in a home folder of their own, so your settings and lyrics aren't touched. GitHub runs them on every pull request.
 `scripts/test.sh --pictures <folder>` draws the looks to files instead, to see a change without playing a song.
 
+After adding or changing a look, run `scripts/gallery.sh` (it needs `ffmpeg`) to update the website's list and previews in `docs/looks`.
+To approve a look someone sent, add the **approved** label to its issue; see [community](community/README.md).
+
 ## Using it
 
 - Menu bar 🎤 → **Presets**, **Lyric Animation**, **Background**, **Layout**, or **Settings…** for everything.
@@ -281,7 +285,7 @@ Runs the checks in a home folder of their own, so your settings and lyrics aren'
 | `Sources/TrendLyrics.swift` | Soft Blur, Afterglow, Editorial, Scribble and Collage lyrics |
 | `Sources/VisualsTrend.swift` | Dream blur, camcorder, film roll, halftone and cut-paper visuals |
 | `Sources/LyricCard.swift` | Lyric cards: choosing lines, drawing, saving and sharing |
-| `Sources/Sharing.swift` | Shared look files, preset search and `cadence://` links |
+| `Sources/Sharing.swift` | Shared look files and links, preset search and `cadence://` links |
 | `Sources/Calm.swift` | Calmer looks for Reduce Motion |
 | `Sources/Translation.swift` | On-device translation of lyrics into your Mac's language (macOS 15+) |
 | `Sources/Harmony.swift` | Lyric colours from one source colour in six harmonies |
@@ -294,7 +298,10 @@ Runs the checks in a home folder of their own, so your settings and lyrics aren'
 | `Sources/Aurora.swift` | Aurora background; artwork processing (blur, duotone, subject cut-out); grain |
 | `Sources/Controls.swift` | Now-playing bar, hover controls, scrubbing |
 | `Sources/Settings.swift` | Settings window |
+| `Sources/LyricsFinder.swift` | Finding other lyrics by title and artist |
 | `Tests/main.swift` | The checks run by `scripts/test.sh` |
+| `Tests/Gallery.swift` | The website's looks: list, moving previews and checking sent looks |
+| `community/` | Looks people sent to the website |
 
 </details>
 

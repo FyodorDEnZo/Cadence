@@ -132,7 +132,7 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Pick a look to start with")
                 .font(.system(size: 24, weight: .bold, design: .rounded))
-            Text("There are nearly 100 in 🎤 › Presets, and you can change your mind any time.").foregroundStyle(.secondary)
+            Text("There are more in 🎤 › Presets and nearly 100 on the website. Change your mind any time.").foregroundStyle(.secondary)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
                 ForEach(Self.starters, id: \.self) { name in
                     if let preset = Presets.builtIn.first(where: { $0.name == name }) {

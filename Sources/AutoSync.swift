@@ -71,7 +71,7 @@ final class AutoSync {
                 Log.write("learned timing: too unclear for \(id)")
                 return
             }
-            LyricsStore.save(result.lrc, for: id)
+            LyricsStore.save(LRC.source(saved).map { LRC.named(result.lrc, $0) } ?? result.lrc, for: id)
             DispatchQueue.main.async {
                 NowPlaying.shared.forgetCached(id)
                 self.remembered[id] = nil
