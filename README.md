@@ -29,13 +29,13 @@
 
 ## One song, every way to read it
 
-| 🎤 **Word by word** | 🌌 **Moves with the beat** | 💡 **Edge light** | 🎛 **88 presets** |
+| 🎤 **Word by word** | 🌌 **Moves with the beat** | 💡 **Edge light** | 🎛 **96 presets** |
 |---|---|---|---|
-| 17 word animations and 17 kinetic styles, timed to the voice. | Album-art wallpapers and 40+ generated visuals that hit on the real bass. | A glowing rim around the screen in album colours, on the lock screen or desktop. | One click, or shuffle a new look for every song. |
+| 17 word animations and 22 kinetic styles, timed to the voice. | Album-art wallpapers and 40+ generated visuals that hit on the real bass. | A glowing rim around the screen in album colours, on the lock screen or desktop. | One click, or shuffle a new look for every song. |
 
 | 📺 **Spotify, Music, YouTube** | 🌐 **Every language** | ✂️ **Yours to fix** | 🎬 **Share it** |
 |---|---|---|---|
-| Chrome, Safari, Arc, Brave, Edge, Vivaldi too. | Hindi and Telugu in English letters, plus on-device translation. | Edit lyrics, nudge timing, tap to sync. | Record a 10-second clip for Reels, TikTok or Stories. |
+| Chrome, Safari, Arc, Brave, Edge, Vivaldi too. | Hindi and Telugu in English letters, plus on-device translation. | Edit lyrics, nudge timing, tap to sync. | Lyric cards, and clips up to 30 seconds for Reels, TikTok or Stories. |
 
 ---
 
@@ -89,6 +89,9 @@ Works on any Mac with macOS 14 or later. Intel Macs use lighter visuals so the a
   ring, stairs, a colour split, scattered words with a framed one, a wavy underline, echo trails, a drawn circle,
   hinged caps, a sparkle trail, confetti, a giant marquee, pills, a word too big for the screen, a 3D twist,
   stamps, thin & bold, and a card that bends to the beat.
+- **Styles from current lyric edits** — **Soft Blur** melts words in and out of focus, **Afterglow** passes light
+  through the line, **Editorial** sets one word in big italics, **Scribble** writes by hand with pen marks, and
+  **Collage** cuts every word out of paper. Each line leaves smoothly as the next arrives.
 - **Colours** — keep each style's own, or take them from the album art or your own colour in one of six
   harmonies (source, tonal, analogous, complementary, split complementary, triadic).
 - **A different style on other displays**, and any style for the floating desktop lyrics too.
@@ -109,7 +112,8 @@ Works on any Mac with macOS 14 or later. Intel Macs use lighter visuals so the a
   molten seams, a topographic map, folding silk, ink on paper, a neon tunnel, a wireframe ocean, a night city
   flyover, a ringed planet, a shoal of fish, a warp-speed starfield, a paper bird over hills, a freefall between towers, a hall of
   glowing frames, a wall of old TVs, a neon lattice, northern lights, neon dunes, a glowing lagoon, canyon
-  strata, a helix of blocks, a clock with butterflies, a glass swirl, a gravity well and wood grain. **Visual Mix** cuts between
+  strata, a helix of blocks, a clock with butterflies, a glass swirl, a gravity well, wood grain, a dream blur, tape-camera footage, a roll of film, print dots and a
+  cut-paper scrapbook. **Visual Mix** cuts between
   them every couple of lines, with a different one on each screen.
 - **Live wallpaper** — the whole look as your desktop wallpaper on every screen while music plays, behind your
   windows and icons; your own wallpaper comes back when the music stops.
@@ -125,13 +129,15 @@ Works on any Mac with macOS 14 or later. Intel Macs use lighter visuals so the a
 
 - **Reel lyrics** — poster type built word by word, with slams, rises, echoes, colour blocks and blackouts.
 
-**Presets** — eighty-eight looks in one click, in groups (Visualizer, Nebula, Voxel Land, Chrome, Dot Globe, Particle Hill, Fan Edit, Cinema Cut, Poster Drop, Reel Edit, Late Night, Fisheye, Fisheye Visual, Night Drive, Hype, Chill,
+**Presets** — ninety-six looks in one click, in groups (the new Trending Edits: Soft Focus, Afterglow, Camcorder, Film Roll, Halftone,
+Cut & Paste, Diary and Cover Story; then Visualizer, Nebula, Voxel Land, Chrome, Dot Globe, Particle Hill, Fan Edit, Cinema Cut, Poster Drop, Reel Edit, Late Night, Fisheye, Fisheye Visual, Night Drive, Hype, Chill,
 Love Letter, Glitchcore, Movie Subs, Galaxy, Highlighter, Sad Hours, Golden Hour, Y2K,
 Polaroid Days, Mixtape, Moonlit, Late Show, Synthwave, Snow Globe, Monsoon, Sakura, Festival, Bubblegum, Stadium,
 Ripple, and 24 more, from Art Gallery to Zen Garden), plus your own. Switch from the menu bar, or on the lock screen itself: ✨ opens the list, and the arrows beside it step through them.
 Presets come in groups, with a preview of each visual that moves when you point at it; turn on **Shuffle**
 to give every new song a different favourite look. Heart your favourites to put them first and keep the arrows among them, and pin a preset to a song or artist
-to have it come back whenever they play.
+to have it come back whenever they play. Search finds a look by name or description.
+**Share This Look** saves it as a small `.cadencelook` file; a friend double-clicks it to add it.
 
 **Getting the lyrics right**
 - Lyrics come from [LRCLIB](https://lrclib.net) (free, no account). Uploads are user-submitted, so Cadence
@@ -154,6 +160,7 @@ to have it come back whenever they play.
 - **Your fixes stick** — nudge a song's timing (menu bar → This Song's Timing) and Cadence remembers it for
   that song. For a truly broken one, **Tap to Sync**: play it once, press Space as each line starts, and
   your timing is used from then on.
+- **Search again, safely** — if a new search finds something worse, **Go Back to the Last Lyrics** restores them.
 - Songs without timed lyrics get a visual mode: the title over a live spectrum.
 
 **YouTube** — YouTube and YouTube Music in the browser work like a player app:
@@ -171,10 +178,17 @@ keeps the display awake while lyrics play, optional floating lyrics on the deskt
 font on the Mac.
 
 **Sharing and extras**
-- **Record a 10-second clip** — the current look and song, with the music, as an MP4 in Movies › Cadence:
-  vertical for Stories, Reels and TikTok, square, widescreen, or 4K widescreen. From 🎤 › Record a 10-Second Clip or Settings.
+- **Lyric cards** — 🎤 › Make a Lyric Card…: pick up to four lines and get a picture in your current look, 4:5, square or
+  story-sized, to copy, save or share. The small Cadence mark can be turned off.
+- **Record a clip** — 10, 20 or 30 seconds of the current look and song, with the music, as an MP4 in Movies › Cadence:
+  vertical for Stories, Reels and TikTok, square, widescreen, or 4K widescreen. From 🎤 › Record a Clip or Settings; **Share Last Clip…** sends it on.
 - **Lyrics when you're away** — optional: while music plays and the Mac sits untouched for a few minutes, the
   lyrics fill the screen like a screensaver. Any key or mouse move brings the desktop back. Settings › Look.
+- **Keeps working after macOS updates** — if an update takes away what Cadence needs to draw on the lock screen, it says so
+  in the menu and shows the lyrics full screen when you step away instead.
+- **Reduce Motion** — follows the Mac's setting with calmer versions of every look. Settings can turn that off.
+- **Links** — `cadence://preview`, `pause`, `next-look`, `previous-look`, `card`, `lyrics` and `settings` work from
+  Shortcuts, Raycast or a terminal (`open cadence://next-look`).
 - **Look shortcuts** — ⌃⌥] and ⌃⌥[ step through your favourite looks from anywhere; 🎤 › Presets can heart the
   current one.
 - **Welcome guide** on first launch, explaining the permissions and where the 🎤 lives (🎤 › Welcome Guide…).
@@ -213,6 +227,15 @@ time it finds YouTube open, and **Set Up YouTube…** in the menu shows it again
 
 To ship a new version, run `scripts/release.sh 1.2`. It bumps the version, tags it, waits for GitHub to build
 and publish `Cadence.zip`, and updates the Homebrew formula.
+
+## Tests
+
+```sh
+scripts/test.sh
+```
+
+Runs the checks in a home folder of their own, so your settings and lyrics aren't touched. GitHub runs them on every pull request.
+`scripts/test.sh --pictures <folder>` draws the looks to files instead, to see a change without playing a song.
 
 ## Using it
 
@@ -255,6 +278,11 @@ and publish `Cadence.zip`, and updates the Homebrew formula.
 | `Sources/VisualsMore.swift` | More visuals: contours, molten, terraces, silk, ink, tunnel, wire sea, city, ringed planet, shoal, warp |
 | `Sources/VisualsExtra.swift` | Paper bird, freefall, light hall, TV wall, neon lattice, northern lights, dunes, lagoon, canyon, helix, clockwork, glass swirl, gravity well, wood grain |
 | `Sources/KineticLyrics.swift` | The seventeen kinetic lyric styles |
+| `Sources/TrendLyrics.swift` | Soft Blur, Afterglow, Editorial, Scribble and Collage lyrics |
+| `Sources/VisualsTrend.swift` | Dream blur, camcorder, film roll, halftone and cut-paper visuals |
+| `Sources/LyricCard.swift` | Lyric cards: choosing lines, drawing, saving and sharing |
+| `Sources/Sharing.swift` | Shared look files, preset search and `cadence://` links |
+| `Sources/Calm.swift` | Calmer looks for Reduce Motion |
 | `Sources/Translation.swift` | On-device translation of lyrics into your Mac's language (macOS 15+) |
 | `Sources/Harmony.swift` | Lyric colours from one source colour in six harmonies |
 | `Sources/LyricsEditor.swift` | Editing and importing your own lyrics |
@@ -266,6 +294,7 @@ and publish `Cadence.zip`, and updates the Homebrew formula.
 | `Sources/Aurora.swift` | Aurora background; artwork processing (blur, duotone, subject cut-out); grain |
 | `Sources/Controls.swift` | Now-playing bar, hover controls, scrubbing |
 | `Sources/Settings.swift` | Settings window |
+| `Tests/main.swift` | The checks run by `scripts/test.sh` |
 
 </details>
 
@@ -317,7 +346,8 @@ Cadence has no account, no analytics and no tracking. What it touches:
 ## Notes
 
 - Showing windows above the lock screen uses private SkyLight APIs, so this can't ship on the Mac App Store and
-  may break in a future macOS release.
+  may break in a future macOS release. Cadence checks for that and falls back to full-screen lyrics when you're away. It can't
+  spot every kind of break: if the calls still succeed but nothing shows, please open an issue.
 - The highlighter-box word stack was inspired by [Verci](https://verci.xyz) and the edge glow by
   [Lumn](https://trylumn.xyz).
 - Bundled fonts are under the SIL Open Font License; see `Fonts/README.md` and `Fonts/licenses/`.

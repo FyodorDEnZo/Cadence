@@ -47,6 +47,8 @@ struct SettingsView: View {
     @AppStorage(IdleLyrics.enabledKey) private var idleLyrics = false
     @AppStorage(IdleLyrics.minutesKey) private var idleMinutes = 2
     @AppStorage(ClipRecorder.markKey) private var clipMark = true
+    @AppStorage(ClipRecorder.lengthKey) private var clipSeconds = 10
+    @AppStorage(CalmMotion.followKey) private var followReduceMotion = true
     @AppStorage(MenuBarTitle.defaultsKey) private var showSongInMenuBar = false
     @State private var confirm: ConfirmAction?
     @State private var downloadedSongs = 0
@@ -134,7 +136,10 @@ struct SettingsView: View {
                 if style.v.autoSync && AutoSync.shared.offset != 0 {
                     LabeledContent("Auto correction") { Text(String(format: "%+.1f s", AutoSync.shared.offset)) }
                 }
-                Button("Search lyrics again") { player.reloadLyrics() }
+                HStack {
+                    Button("Search lyrics again") { player.searchAgain() }
+                    if player.canUndoSearch { Button("Go back to the last lyrics") { player.undoSearch() } }
+                }
             }
 
                 Section("Your lyrics") {
@@ -278,9 +283,16 @@ struct SettingsView: View {
         }
     }
 
-    /// Ten-second videos of the lock-screen view to share.
+    /// Short videos of the lock-screen view, and pictures of a line, to share.
     private var clipSection: some View {
-        Section("Clips") {
+        Section("Clips and cards") {
+            Button("Make a Lyric Card…") { DistributedNotificationCenter.default().post(name: .init("local.cadence.card"), object: nil) }
+                .disabled(player.lyrics.isEmpty)
+                .help("A picture of your favourite line, ready to post")
+            Picker("Clip length", selection: $clipSeconds) {
+                ForEach(ClipRecorder.lengths, id: \.self) { Text("\($0) s").tag($0) }
+            }
+            .pickerStyle(.segmented)
             HStack {
                 ForEach(ClipFormat.allCases, id: \.self) { format in
                     Button(format.title.components(separatedBy: " — ")[0]) { recordClip(format) }
@@ -289,7 +301,7 @@ struct SettingsView: View {
             }
             Toggle("Small Cadence mark in the corner", isOn: $clipMark)
             Text(clips.recording ? "Recording… the clip shows on screen while it records."
-                 : "Records 10 seconds of the current look and song, with the music, to Movies › Cadence.")
+                 : "Records \(clipSeconds) seconds of the current look and song, with the music, to Movies › Cadence.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -297,6 +309,12 @@ struct SettingsView: View {
     private var lockScreen: some View {
         Section("Lock screen") {
             Toggle("Show lyrics on lock screen", isOn: $style.v.showOnLockScreen)
+            if !LockScreen.available {
+                Label("This version of macOS won't let Cadence draw on the lock screen. Until an update fixes it, the lyrics fill your screen when you're away instead.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
             Picker("Layout", selection: $style.v.stageLayout) {
                 ForEach(StyleValues.layouts, id: \.0) { Text($0.1).tag($0.0) }
             }
@@ -458,6 +476,9 @@ struct SettingsView: View {
             Toggle("Title card when a song starts", isOn: $style.v.titleCard)
             Toggle("Now-playing bar (hover for controls)", isOn: $style.v.stageFooter)
             Toggle("Keep screen awake while playing", isOn: $style.v.keepAwake)
+            Toggle("Calmer animation when the Mac's Reduce Motion is on", isOn: $followReduceMotion)
+                .onChange(of: followReduceMotion) { CalmMotion.shared.update() }
+                .help("System Settings › Accessibility › Display › Reduce Motion")
             Toggle("Battery saver — lighter visuals when unplugged", isOn: $style.v.batterySaver)
             if Power.isIntel {
                 Toggle("Lighter visuals on this Intel Mac (smoother)", isOn: $lightOnIntel)

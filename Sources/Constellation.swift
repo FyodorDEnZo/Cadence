@@ -66,7 +66,7 @@ struct ConstellationView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let words = player.words
         let lines = player.wordLines
         let index = words.lastIndex { $0.start <= time } ?? -1

@@ -5,7 +5,7 @@ import SwiftUI
 extension NowPlaying {
     /// Whether the full-screen lock-screen view is showing. A preview still works while paused.
     func stageVisible(_ s: StyleValues) -> Bool {
-        (!paused || previewing) && ((s.showOnLockScreen && ((active && locked) || previewing)) || idleShowing)
+        (!paused || previewing) && ((s.showOnLockScreen && ((active && locked && LockScreen.available) || previewing)) || idleShowing)
     }
 
     /// The stage as the desktop wallpaper: while music plays and the Mac is unlocked.
@@ -168,22 +168,22 @@ struct NowPlayingBar: View {
 
     private var controls: some View {
         HStack(spacing: 18) {
-            button("backward.fill", size: 20) { player.control("previous track") }
-            button(player.isPlaying ? "pause.fill" : "play.fill", size: 28) { player.control("playpause") }
-            button("forward.fill", size: 20) { player.control("next track") }
+            button("backward.fill", "Previous song", size: 20) { player.control("previous track") }
+            button(player.isPlaying ? "pause.fill" : "play.fill", player.isPlaying ? "Pause" : "Play", size: 28) { player.control("playpause") }
+            button("forward.fill", "Next song", size: 20) { player.control("next track") }
             Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 28)
             HStack(spacing: 2) {
-                button("chevron.left", size: 15) { Presets.step(-1) }
+                button("chevron.left", "Previous preset", size: 15) { Presets.step(-1) }
                     .help("Previous preset")
                 presetsButton
-                button("chevron.right", size: 15) { Presets.step(1) }
+                button("chevron.right", "Next preset", size: 15) { Presets.step(1) }
                     .help("Next preset")
             }
             Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 28)
-            button(style.v.edgeGlow ? "light.max" : "light.min", size: 18) { style.v.edgeGlow.toggle() }
+            button(style.v.edgeGlow ? "light.max" : "light.min", style.v.edgeGlow ? "Turn the edge light off" : "Turn the edge light on", size: 18) { style.v.edgeGlow.toggle() }
                 .opacity(style.v.edgeGlow ? 1 : 0.45)
                 .help(style.v.edgeGlow ? "Turn the edge light off" : "Turn the edge light on")
-            button("textformat", size: 18) { hover.lyricsOpen.toggle() }
+            button("textformat", "Lyric style, font and fixes", size: 18) { hover.lyricsOpen.toggle() }
                 .help("Lyric style, font and fixes")
         }
         .padding(.leading, 4)
@@ -202,9 +202,10 @@ struct NowPlayingBar: View {
         }
         .buttonStyle(PressableStyle())
         .help("Choose a preset")
+        .accessibilityLabel("Choose a preset")
     }
 
-    private func button(_ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+    private func button(_ symbol: String, _ label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .bold))
@@ -213,6 +214,7 @@ struct NowPlayingBar: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(PressableStyle())
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder
@@ -470,8 +472,11 @@ struct LyricsTools: View {
                 .disabled(nudge == 0)
                 .opacity(nudge == 0 ? 0.4 : 1)
             tool("Search lyrics again", "magnifyingglass") {
-                player.reloadLyrics()
+                player.searchAgain()
                 hover.lyricsOpen = false
+            }
+            if player.canUndoSearch {
+                tool("Go back to the last lyrics", "arrow.uturn.backward.circle") { player.undoSearch() }
             }
             tool(hover.editAfterUnlock ? "Editor opens when you unlock ✓" : "Edit lyrics when I unlock",
                  "square.and.pencil") { hover.editAfterUnlock.toggle() }

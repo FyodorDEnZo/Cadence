@@ -53,7 +53,9 @@ struct WelcomeView: View {
     let iconVisible: () -> Bool
     let done: () -> Void
 
+    @ObservedObject private var style = Style.shared
     @State private var page = 0
+    @State private var hovered: String?
     @State private var spotify = PlayerAccess.checking
     @State private var music = PlayerAccess.checking
     @State private var hearing = false
@@ -66,7 +68,8 @@ struct WelcomeView: View {
             Group {
                 switch page {
                 case 0: intro
-                case 1: permissions
+                case 1: looks
+                case 2: permissions
                 default: tryIt
                 }
             }
@@ -76,30 +79,30 @@ struct WelcomeView: View {
             Divider()
             HStack {
                 HStack(spacing: 6) {
-                    ForEach(0..<3) { i in
+                    ForEach(0..<4) { i in
                         Circle().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: 7, height: 7)
                     }
                 }
                 Spacer()
                 if page > 0 { Button("Back") { page -= 1 } }
-                Button(page < 2 ? "Continue" : "Done") {
-                    if page < 2 { page += 1 } else { done() }
+                Button(page < 3 ? "Continue" : "Done") {
+                    if page < 3 { page += 1 } else { done() }
                 }
                 .keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
         }
-        .frame(width: 520, height: 470)
+        .frame(width: 560, height: 560)
         .onAppear(perform: refresh)
         .onReceive(tick) { _ in refresh() }
     }
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "music.mic")
-                .font(.system(size: 44, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+            WelcomeDemo(look: style.v)
+                .frame(height: 190)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             Text("Lyrics on your lock screen")
                 .font(.system(size: 26, weight: .bold, design: .rounded))
             Text("While Spotify, Apple Music or YouTube plays, Cadence fills your lock screen with the song's lyrics, animated word by word, over artwork that moves with the beat.")
@@ -119,6 +122,39 @@ struct WelcomeView: View {
                 .padding(12)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.1)))
             }
+        }
+    }
+
+    /// Six looks that show the range, rather than all of them at once.
+    static let starters = ["Soft Focus", "Cut & Paste", "Nebula", "Camcorder", "Northern Lights", "Chrome"]
+
+    private var looks: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Pick a look to start with")
+                .font(.system(size: 24, weight: .bold, design: .rounded))
+            Text("There are nearly 100 in 🎤 › Presets, and you can change your mind any time.").foregroundStyle(.secondary)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                ForEach(Self.starters, id: \.self) { name in
+                    if let preset = Presets.builtIn.first(where: { $0.name == name }) {
+                        let values = preset.values(keeping: style.v)
+                        let chosen = style.v == values
+                        Button { style.v = values } label: {
+                            VStack(spacing: 6) {
+                                PresetThumb(values: values, symbol: preset.symbol, size: CGSize(width: 156, height: 98),
+                                            live: hovered == name)
+                                Text(name).font(.headline)
+                            }
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 12).stroke(chosen ? Color.accentColor : .clear, lineWidth: 3))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { hovered = $0 ? name : (hovered == name ? nil : hovered) }
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                    }
+                }
+            }
+            Text("Or press Continue to keep the one you have.").font(.callout).foregroundStyle(.secondary)
         }
     }
 
@@ -159,7 +195,7 @@ struct WelcomeView: View {
             }
             row("lock", "Lock your Mac", "Press ⌃⌘Q with music playing. Hover the bottom of the screen for controls.")
             row("sparkles", "Make it yours",
-                "🎤 › Presets for nearly 90 looks (♥ your favourites, ⌃⌥] and ⌃⌥[ to switch), Record a 10-Second Clip to share, and Lyrics When I'm Away.")
+                "🎤 › Presets for nearly 100 looks (♥ your favourites, ⌃⌥] and ⌃⌥[ to switch), Record a Clip or Make a Lyric Card to share, and Lyrics When I'm Away.")
         }
     }
 
@@ -230,5 +266,57 @@ struct WelcomeView: View {
             let s = PlayerAccess.check("com.spotify.client"), m = PlayerAccess.check("com.apple.Music")
             DispatchQueue.main.async { spotify = s; music = m; checkingAccess = false }
         }
+    }
+}
+
+/// A few words lighting up over the chosen visual, so the first thing you see is what Cadence does. It needs no
+/// music and no permissions.
+struct WelcomeDemo: View {
+    let look: StyleValues
+    @ObservedObject private var calm = CalmMotion.shared
+    private static let lines = [["Your", "music,"], ["word", "by", "word,"], ["on", "your", "lock", "screen"]]
+    private static let beat = 0.42
+
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: calm.on)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                let (line, sung, age) = Self.place(calm.on ? .infinity : t)
+                ZStack {
+                    VisualScene(kind: PresetThumbs.kind(look) ?? "nebula",
+                                art: NowPlaying.shared.artwork ?? NSImage(size: NSSize(width: 8, height: 8)), size: geo.size,
+                                t: calm.on ? 12 : t.truncatingRemainder(dividingBy: 3600), motion: calm.on ? 0 : 0.6,
+                                kick: calm.on ? 0 : exp(-age * 5) * 0.6, beatAge: age, bands: [])
+                    HStack(spacing: 12) {
+                        ForEach(Array(Self.lines[line].enumerated()), id: \.offset) { i, word in
+                            Text(word)
+                                .opacity(i <= sung ? 1 : 0.3)
+                                .scaleEffect(i == sung && !calm.on ? 1 + 0.12 * exp(-age * 7) : 1)
+                        }
+                    }
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color.white)
+                    .shadow(color: .black.opacity(0.6), radius: 10, y: 2)
+                }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Demo: your music, word by word, on your lock screen")
+    }
+
+    /// The line showing, the word being sung in it and how long ago that word began. Each line rests for two beats.
+    static func place(_ t: Double) -> (line: Int, sung: Int, age: Double) {
+        guard t.isFinite else { return (lines.count - 1, lines[lines.count - 1].count - 1, 10) }
+        let total = lines.reduce(0) { $0 + $1.count + 2 }
+        var beats = (t / beat).truncatingRemainder(dividingBy: Double(total))
+        for (i, line) in lines.enumerated() {
+            let length = Double(line.count + 2)
+            if beats < length {
+                let sung = min(Int(beats), line.count - 1)
+                return (i, sung, (beats - Double(sung)) * beat)
+            }
+            beats -= length
+        }
+        return (0, 0, 0)
     }
 }

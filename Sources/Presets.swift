@@ -222,6 +222,73 @@ enum Presets {
         Preset(name: "Wood Grain", symbol: "square.stack.3d.down.forward.fill", blurb: "Polished wood rings and knots") { v in
             v.visualLook("woodgrain")
         },
+        Preset(name: "Soft Focus", symbol: "camera.aperture", blurb: "The cover in a dream blur, words melting into focus") { v in
+            v.visualLook("dreamblur")
+            v.edgeGlow = false
+            v.fontFamily = "Manrope"
+            v.fontWeight = "semibold"
+        },
+        Preset(name: "Afterglow", symbol: "sun.haze.fill", blurb: "Light passing through each line as it's sung") { v in
+            v.visualLook("dreamblur")
+            v.edgeGlow = false
+            v.stageLayout = "afterglow"
+            v.fontFamily = "Poppins"
+            v.fontWeight = "semibold"
+            v.colorMode = "white"
+            v.glow = 0.9
+            v.stageFontSize = 175
+            v.backgroundDarkness = 0.9
+            v.motion = 0.35
+        },
+        Preset(name: "Camcorder", symbol: "video.fill", blurb: "Tape-camera footage with subtitle-yellow words") { v in
+            v.visualLook("camcorder")
+            v.fontFamily = "Helvetica Neue"
+            v.fontWeight = "bold"
+            v.edgeGlow = false
+        },
+        Preset(name: "Film Roll", symbol: "film.stack.fill", blurb: "Warm film frames, magazine type") { v in
+            v.visualLook("filmroll")
+            v.fontFamily = "Playfair Display"
+            v.fontWeight = "semibold"
+            v.edgeGlow = false
+            v.motion = 0.45
+        },
+        Preset(name: "Halftone", symbol: "circle.grid.3x3.fill", blurb: "The cover in print dots, one huge word") { v in
+            v.visualLook("halftone")
+            v.fontFamily = "Anton"
+            v.fontWeight = "regular"
+            v.edgeGlow = false
+        },
+        Preset(name: "Cut & Paste", symbol: "scissors.circle.fill", blurb: "Words torn from magazines on a scrapbook page") { v in
+            v.visualLook("cutpaper")
+            v.fontFamily = "Abril Fatface"
+            v.fontWeight = "regular"
+            v.edgeGlow = false
+        },
+        Preset(name: "Diary", symbol: "pencil.and.scribble", blurb: "Handwritten in black and white, ringed in pen") { v in
+            v.visualLook("mono")
+            v.edgeGlow = false
+            v.stageLayout = "scribble"
+            v.fontFamily = "Caveat"
+            v.fontWeight = "bold"
+            v.colorMode = "white"
+            v.glow = 0
+            v.stageFontSize = 190
+            v.backgroundDarkness = 0.75
+            v.motion = 0.25
+        },
+        Preset(name: "Cover Story", symbol: "text.book.closed.fill", blurb: "Clean magazine type over the cover") { v in
+            v.visualLook("motion")
+            v.edgeGlow = false
+            v.stageLayout = "editorial"
+            v.fontFamily = "Manrope"
+            v.fontWeight = "medium"
+            v.colorMode = "white"
+            v.glow = 0
+            v.stageFontSize = 200
+            v.backgroundDarkness = 0.55
+            v.motion = 0.4
+        },
         Preset(name: "Night Drive", symbol: "moon.stars.fill", blurb: "Spinning vinyl, neon words, stars") { v in
             v.stageBackground = "vinyl"
             v.wordStyle = "neon"
@@ -918,6 +985,8 @@ extension Presets {
 
     /// The built-in presets in groups, so seventy-odd looks can be browsed a handful at a time.
     static let groups: [(name: String, symbol: String, members: [String])] = [
+        ("Trending Edits", "flame.fill",
+         ["Soft Focus", "Afterglow", "Camcorder", "Film Roll", "Halftone", "Cut & Paste", "Diary", "Cover Story"]),
         ("Live Visuals", "sparkles.tv.fill", ["Visualizer"]),
         ("Space & Light", "moon.stars.fill",
          ["Nebula", "Tunnel", "Warp", "Ringed Planet", "Gravity Well", "Particle Hill", "Sunset Glow"]),
@@ -1239,41 +1308,39 @@ struct PresetPicker: View {
 
     @State private var open: Set<String> = []
     @State private var hovered: String?
+    @State private var query = ""
 
     var body: some View {
         let blurbs = Dictionary(Presets.builtIn.map { ($0.name, $0.blurb) }, uniquingKeysWith: { first, _ in first })
         let custom = Set(store.custom.map(\.name))
-        ForEach(Presets.sections(keeping: style.v), id: \.name) { section in
-            DisclosureGroup(isExpanded: Binding(
-                get: { open.contains(section.name) || section.items.contains { $0.values == style.v } },
-                set: { if $0 { open.insert(section.name) } else { open.remove(section.name) } }
-            )) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-                    ForEach(section.items, id: \.name) { item in
-                        card(item.name, item.symbol, blurbs[item.name] ?? "Your look", item.values)
-                            .overlay(alignment: .topTrailing) {
-                                if custom.contains(item.name) && section.name == "Your Presets" {
-                                    HStack(spacing: 4) {
-                                        Button { rename(item.name) } label: {
-                                            Image(systemName: "pencil.circle.fill").foregroundStyle(.secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .help("Rename this preset")
-                                        Button { store.delete(item.name) } label: {
-                                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .help("Delete this preset")
-                                    }
-                                    .padding(6)
-                                }
-                            }
-                    }
+        let sections = Presets.sections(keeping: style.v)
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find a look", text: $query, prompt: Text("Find a look: neon, rain, calm…")).labelsHidden()
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear the search")
+            }
+        }
+        if query.trimmingCharacters(in: .whitespaces).isEmpty {
+            ForEach(sections, id: \.name) { section in
+                DisclosureGroup(isExpanded: Binding(
+                    get: { open.contains(section.name) || section.items.contains { $0.values == style.v } },
+                    set: { if $0 { open.insert(section.name) } else { open.remove(section.name) } }
+                )) {
+                    grid(section.items, blurbs, custom: section.name == "Your Presets" ? custom : [])
+                } label: {
+                    Label("\(section.name)  \(Text("\(section.items.count)").foregroundStyle(.secondary))", systemImage: section.symbol)
+                        .font(.headline)
                 }
-                .padding(.vertical, 4)
-            } label: {
-                Label("\(section.name)  \(Text("\(section.items.count)").foregroundStyle(.secondary))", systemImage: section.symbol)
-                    .font(.headline)
+            }
+        } else {
+            let found = Presets.search(query, in: sections, blurbs: blurbs)
+            if found.isEmpty {
+                Text("No looks match “\(query)”.").foregroundStyle(.secondary)
+            } else {
+                grid(found, blurbs, custom: custom)
             }
         }
         HStack {
@@ -1281,6 +1348,45 @@ struct PresetPicker: View {
                 .onSubmit(save)
             Button("Save", action: save).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
         }
+        HStack {
+            Button("Share This Look…") {
+                let name = newName.trimmingCharacters(in: .whitespaces)
+                LookFile.export(CustomPreset(name: name.isEmpty ? Presets.current() ?? "My Look" : name, values: style.v))
+            }
+            .help("Saves the look on screen now as a file anyone with Cadence can open")
+            Button("Add a Shared Look…") { LookFile.pick() }
+        }
+    }
+
+    private func grid(_ items: [Presets.Item], _ blurbs: [String: String], custom: Set<String>) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+            ForEach(items, id: \.name) { item in
+                card(item.name, item.symbol, blurbs[item.name] ?? "Your look", item.values)
+                    .overlay(alignment: .topTrailing) {
+                        if custom.contains(item.name) { tools(item.name) }
+                    }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// Share, rename and delete, on your own presets.
+    private func tools(_ name: String) -> some View {
+        HStack(spacing: 4) {
+            tool("square.and.arrow.up.circle.fill", "Share this preset") {
+                store.custom.first { $0.name == name }.map(LookFile.export)
+            }
+            tool("pencil.circle.fill", "Rename this preset") { rename(name) }
+            tool("xmark.circle.fill", "Delete this preset") { store.delete(name) }
+        }
+        .padding(6)
+    }
+
+    private func tool(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).foregroundStyle(.secondary) }
+            .buttonStyle(.plain)
+            .help(label)
+            .accessibilityLabel(label)
     }
 
     private func save() {
@@ -1337,6 +1443,7 @@ struct PresetPicker: View {
             .buttonStyle(.plain)
             .padding(8)
             .help("Favourite")
+            .accessibilityLabel(favourite ? "Remove \(name) from favourites" : "Add \(name) to favourites")
         }
     }
 }

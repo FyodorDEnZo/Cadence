@@ -954,6 +954,24 @@ enum Palette {
 
 // MARK: - Now playing state
 
+/// Spreads a small correction to the song clock over the next moments, so time never jumps and never runs back.
+struct Glide {
+    static let length = 0.5
+    private var amount = 0.0
+    private var start = Date.distantPast
+
+    /// What's left of the correction: it starts by cancelling the step out entirely, and fades to nothing.
+    func value(at date: Date) -> Double {
+        let u = min(max(date.timeIntervalSince(start) / Self.length, 0), 1)
+        return amount * (1 - u) * (1 - u)
+    }
+
+    mutating func absorb(_ step: Double, at date: Date) {
+        amount = value(at: date) - step
+        start = date
+    }
+}
+
 final class NowPlaying: ObservableObject {
     static let shared = NowPlaying()
 
@@ -1005,9 +1023,24 @@ final class NowPlaying: ObservableObject {
     private var cache: [String: [LyricLine]] = [:]
     @Published private(set) var untimed = false  // showing plain lyrics with estimated timing
     private var untimedIDs: Set<String> = []
+    /// Counts each song's lyric searches, so one that's been replaced or undone can't put its answer up late.
+    private var searches: [String: Int] = [:]
+
+    /// The lyrics "Search Lyrics Again" replaced, kept until the song changes so a worse result can be undone.
+    private struct Replaced {
+        let id: String
+        let saved: String?
+        let backup: Bool
+        let lines: [LyricLine]
+        let untimed: Bool
+    }
+    @Published private var replaced: Replaced?
+    var canUndoSearch: Bool { replaced != nil && replaced?.id == track?.id }
+
+    private var glide = Glide()
 
     func position(at date: Date) -> Double {
-        isPlaying ? basePosition + date.timeIntervalSince(baseTime) : basePosition
+        isPlaying ? basePosition + date.timeIntervalSince(baseTime) + glide.value(at: date) : basePosition
     }
 
     /// Word changes are animated (springs, pop-ins of ~0.3 s), so a word drawn exactly at its timestamp only
@@ -1059,6 +1092,7 @@ final class NowPlaying: ObservableObject {
         let target = min(max(seconds, 0), max(duration - 0.5, 0))
         basePosition = target
         baseTime = Date()
+        glide = Glide()
         objectWillChange.send()
         playerQueue.async { Player.seek(to: target, trackID: id) }
     }
@@ -1094,16 +1128,20 @@ final class NowPlaying: ObservableObject {
         // A reading from a slow call could be off by up to half of it (they range from 30 to 180 ms), so it's no
         // use for fine correction. The quickest recent call sets the bar.
         quickestCall = min(quickestCall * 1.01, state.callTime)
-        let drift = state.position - position(at: measured)
+        // Against the corrected clock, not the one still gliding towards it, or each poll would correct twice.
+        let drift = state.position - (position(at: measured) - (isPlaying ? glide.value(at: measured) : 0))
         if state.playing != isPlaying || abs(drift) > 0.25 {
             // Seek, pause or track change: jump straight to the player's position.
             basePosition = state.position
             baseTime = measured
+            glide = Glide()
         } else if abs(drift) > 0.02 && state.callTime <= quickestCall * 2 + 0.01 {
             // Small drift used to be ignored up to 0.3 s, so lyrics could sit that far off for a whole song.
             // Ease a third of the way towards the player each poll: converges in a few seconds, and a
             // single noisy reading moves words by only a few milliseconds.
+            // Words glide onto the corrected time; stepping there showed as a tiny stutter every poll.
             basePosition += drift / 3
+            glide.absorb(drift / 3, at: Date())
         }
         if state.playing != isPlaying { isPlaying = state.playing }
     }
@@ -1124,23 +1162,81 @@ final class NowPlaying: ObservableObject {
     /// Lyrics were searched for and there are none — the stage switches to its visual-only mode.
     var noLyrics: Bool { lyrics.isEmpty && status.hasPrefix("No synced") }
 
+    /// Looks for other lyrics, remembering the ones showing now.
+    func searchAgain() {
+        guard let track else { return }
+        // Searching twice still goes back to the lyrics from before the first search.
+        let keep = canUndoSearch ? replaced : nil
+        let yours = UserLyrics.has(track.id) || SongTiming.shared.isTapped(track.id)
+        let before = lyrics.isEmpty || yours ? nil
+            : Replaced(id: track.id, saved: LyricsStore.load(track.id), backup: LyricsStore.isBackup(track.id),
+                       lines: lyrics, untimed: untimed)
+        reloadLyrics()
+        replaced = keep ?? before
+    }
+
+    /// Puts back the lyrics from before the last search.
+    func undoSearch() {
+        guard let track, let before = replaced, before.id == track.id else { return }
+        replaced = nil
+        searches[track.id, default: 0] += 1
+        LyricsStore.remove(track.id)
+        if let saved = before.saved {
+            LyricsStore.save(saved, for: track.id)
+            LyricsStore.setBackup(before.backup, track.id)
+            LyricsStore.markChecked(track.id)  // you chose these, so nothing goes looking for better ones
+        }
+        cache[track.id] = before.lines
+        if before.untimed { untimedIDs.insert(track.id) } else { untimedIDs.remove(track.id) }
+        loadLyrics(track)
+        Log.write("lyrics search undone")
+    }
+
     func reloadLyrics() {
         guard let track else { return }
+        replaced = nil
+        searches[track.id, default: 0] += 1
         cache[track.id] = nil
         untimedIDs.remove(track.id)
         LyricsStore.remove(track.id)
         loadLyrics(track)
     }
 
+    #if TESTING
+    /// Puts a song on without a player, for the tests in Tests/main.swift.
+    func pretend(_ track: Track?, _ lines: [LyricLine] = [], at position: Double = 0, playing: Bool = false, artwork: NSImage? = nil) {
+        self.track = track
+        lyrics = lines
+        status = ""
+        basePosition = position
+        baseTime = Date()
+        glide = Glide()
+        isPlaying = playing
+        if let artwork {
+            self.artwork = artwork
+            wallpaper = artwork
+            backdrop = artwork
+            palette = Palette.colors(from: artwork)
+        }
+    }
+    #endif
+
     private func trackChanged(_ track: Track) {
         self.track = track
+        replaced = nil
         PresetMemory.shared.songChanged(track)
         loadLyrics(track)
         loadArtwork(track)
     }
 
+    /// Shows your own saved lyrics after an edit, or the downloaded ones once yours are removed.
+    func userLyricsChanged(_ id: String) {
+        if let track, track.id == id { loadLyrics(track) }
+    }
+
     private func loadLyrics(_ track: Track, attempt: Int = 0) {
         untimed = false
+        let search = searches[track.id, default: 0]
         // A YouTube video the browser won't let Cadence read: no position to time lyrics to.
         if track.id.hasPrefix(YouTube.setupPrefix) {
             lyrics = []
@@ -1191,7 +1287,7 @@ final class NowPlaying: ObservableObject {
                 switch found {
                 case .timed(let lrc, let rank):
                     shown = true
-                    await MainActor.run { self.show(lrc, rank, for: track) }
+                    await MainActor.run { self.show(lrc, rank, for: track, search: search) }
                 case .plain(let text): plain = text
                 case .unavailable(let reason): failure = reason
                 }
@@ -1203,20 +1299,22 @@ final class NowPlaying: ObservableObject {
             if let failure {
                 await MainActor.run {
                     Log.write("lyrics search failed for \(track.title): \(failure)")
-                    guard self.track?.id == track.id else { return }
+                    guard self.track?.id == track.id, self.searches[track.id, default: 0] == search else { return }
                     self.status = "Couldn't reach the lyrics service"
                 }
                 // Not cached, so it can try again: every 30 s for 3 minutes while the song is playing.
                 guard attempt < 6 else { return }
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 await MainActor.run {
-                    guard self.track?.id == track.id, self.cache[track.id] == nil else { return }
+                    guard self.track?.id == track.id, self.cache[track.id] == nil,
+                          self.searches[track.id, default: 0] == search else { return }
                     self.loadLyrics(track, attempt: attempt + 1)
                 }
                 return
             }
             let words = plain
             await MainActor.run {
+                guard self.searches[track.id, default: 0] == search else { return }
                 let lines = words.map { LRC.parse(LRC.estimated($0, duration: track.duration)) } ?? []
                 let estimated = !lines.isEmpty
                 if estimated { self.untimedIDs.insert(track.id) }
@@ -1230,7 +1328,8 @@ final class NowPlaying: ObservableObject {
         }
     }
 
-    private func show(_ lrc: String, _ rank: LRCLib.Rank, for track: Track) {
+    private func show(_ lrc: String, _ rank: LRCLib.Rank, for track: Track, search: Int) {
+        guard searches[track.id, default: 0] == search else { return }
         let lines = LRC.parse(lrc)
         guard !lines.isEmpty, SongTiming.shared.tapped(track.id) == nil, !UserLyrics.has(track.id) else { return }
         LyricsStore.save(lrc, for: track.id)
@@ -1248,12 +1347,13 @@ final class NowPlaying: ObservableObject {
     private func lookForBetter(_ track: Track, _ lrc: String) {
         let backup = LyricsStore.isBackup(track.id)
         guard !lrc.contains("<"), backup || !LyricsStore.checked(track.id) else { return }
+        let search = searches[track.id, default: 0]
         Task {
             var answered = false
             for await found in LRCLib.answers(for: track, above: backup ? .backup : .community, currentLength: LRC.length(lrc)) {
                 if case .timed(let better, let rank) = found {
                     answered = true
-                    await MainActor.run { self.show(better, rank, for: track) }
+                    await MainActor.run { self.show(better, rank, for: track, search: search) }
                 }
             }
             if answered || !backup { LyricsStore.markChecked(track.id) }
@@ -1404,25 +1504,39 @@ enum LockScreen {
         return unsafeBitCast(sym, to: T.self)
     }
 
-    private static let space: (connection: Int32, id: UInt64)? = {
+    private typealias SpaceGetAbsoluteLevel = @convention(c) (Int32, UInt64) -> Int32
+    private static let level: Int32 = 400
+
+    /// The space, or why it couldn't be made. The set-up calls report success even for a space that doesn't
+    /// exist, so the level is read back: that only matches when macOS really made the space.
+    private static let result: (space: (connection: Int32, id: UInt64)?, problem: String?) = {
+        // For trying what happens when a macOS update breaks this: open Cadence with -lockScreenBroken YES
+        if UserDefaults.standard.bool(forKey: "lockScreenBroken") { return (nil, "switched off for testing") }
         guard let mainConnection = symbol("SLSMainConnectionID", as: MainConnectionID.self),
               let create = symbol("SLSSpaceCreate", as: SpaceCreate.self),
               let setLevel = symbol("SLSSpaceSetAbsoluteLevel", as: SpaceSetAbsoluteLevel.self),
-              let show = symbol("SLSShowSpaces", as: ShowSpaces.self) else { return nil }
+              let show = symbol("SLSShowSpaces", as: ShowSpaces.self),
+              symbol("SLSSpaceAddWindowsAndRemoveFromSpaces", as: AddWindows.self) != nil else {
+            return (nil, "macOS no longer has the calls it needs")
+        }
         let connection = mainConnection()
         let id = create(connection, 1, 0)
-        _ = setLevel(connection, id, 400)
+        guard id != 0 else { return (nil, "macOS wouldn't make the space") }
+        _ = setLevel(connection, id, level)
         _ = show(connection, [id] as CFArray)
-        return (connection, id)
+        if let read = symbol("SLSSpaceGetAbsoluteLevel", as: SpaceGetAbsoluteLevel.self), read(connection, id) != level {
+            return (nil, "macOS didn't put the space above the lock screen")
+        }
+        return ((connection, id), nil)
     }()
+
+    /// Why lyrics can't show on the lock screen on this version of macOS, or nil when they can.
+    static var problem: String? { result.problem }
+    static var available: Bool { result.space != nil }
 
     /// Moves a window into the lock-screen space so it stays visible while the Mac is locked.
     static func attach(_ window: NSWindow) {
-        guard let space, let add = symbol("SLSSpaceAddWindowsAndRemoveFromSpaces", as: AddWindows.self) else {
-            NSLog("Cadence: lock screen space unavailable")
-            return
-        }
+        guard let space = result.space, let add = symbol("SLSSpaceAddWindowsAndRemoveFromSpaces", as: AddWindows.self) else { return }
         _ = add(space.connection, space.id, [window.windowNumber] as CFArray, 7)
     }
 }
-

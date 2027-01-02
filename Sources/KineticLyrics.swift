@@ -24,7 +24,7 @@ enum KineticStyles {
         ("stamp", "Stamp — words thump down at angles"),
         ("thinbold", "Thin & Bold — the line thin, the sung word heavy"),
         ("card", "Card — the sung word on a card that bends to the beat"),
-    ]
+    ] + TrendLyrics.kinds
 
     static let tags = Set(kinds.map(\.tag))
 }
@@ -67,7 +67,7 @@ struct KineticLyricsView: View {
     let look: VisualLook
     let kick: Double
     let base: Double
-    @ObservedObject private var settings = Style.shared
+    @ObservedObject var settings = Style.shared
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
@@ -95,16 +95,16 @@ struct KineticLyricsView: View {
         func before(_ count: Int) -> Range<Int> { max(line.lowerBound, index - count)..<index }
     }
 
-    private var big: Double { base * look.mainScale }
-    private var small: Double { base * look.otherScale }
-    private var accent: Color { look.box ?? look.main }
+    var big: Double { base * look.mainScale }
+    var small: Double { base * look.otherScale }
+    var accent: Color { look.box ?? look.main }
 
-    private func word(_ m: Moment, _ i: Int) -> String { settings.v.display(m.words[i].text) }
+    func word(_ m: Moment, _ i: Int) -> String { settings.v.display(m.words[i].text) }
 
     /// Roughly how wide a word sets at `size`, so layouts can make room for long ones.
     private func width(_ string: String, _ size: Double) -> Double { Double(max(string.count, 2)) * size * 0.6 }
 
-    private func text(_ string: String, _ size: Double, _ color: Color) -> some View {
+    func text(_ string: String, _ size: Double, _ color: Color) -> some View {
         Text(string).font(look.font(size)).tracking(settings.v.tracking).foregroundStyle(color)
             .lineLimit(1).minimumScaleFactor(0.3).fixedSize(horizontal: true, vertical: false)
     }
@@ -133,7 +133,8 @@ struct KineticLyricsView: View {
         case "twist": twist(m)
         case "stamp": stamp(m)
         case "thinbold": thinBold(m)
-        default: card(m)
+        case "card": card(m)
+        default: trend(m)
         }
     }
 

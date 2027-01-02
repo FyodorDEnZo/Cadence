@@ -69,7 +69,7 @@ private struct FisheyeWords: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let words = player.words
         let index = words.lastIndex { $0.start <= time } ?? -1
         Canvas { context, size in

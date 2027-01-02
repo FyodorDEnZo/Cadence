@@ -97,12 +97,12 @@ struct TitleCard: View {
 
     static func showing(_ player: NowPlaying, at date: Date) -> Bool {
         let age = date.timeIntervalSince(player.trackStart.date)
-        return Style.shared.v.titleCard && player.track != nil && age >= 0 && age < duration(player)
+        return Style.shared.shown.titleCard && player.track != nil && age >= 0 && age < duration(player)
     }
 
     var body: some View {
         if let track = player.track, Self.showing(player, at: date) {
-            let s = style.v
+            let s = style.shown
             let age = date.timeIntervalSince(player.trackStart.date)
             let exit = min(max((age - (Self.duration(player) - 0.5)) / 0.5, 0), 1)
             let slam = min(age / 0.28, 1)
@@ -171,7 +171,7 @@ struct NoLyricsView: View {
     @ObservedObject private var player = NowPlaying.shared
 
     var body: some View {
-        let s = style.v
+        let s = style.shown
         let time = player.lyricTime(at: date)
         let kick = player.kick(at: time, date: date)
         let size = s.stageFontSize * 0.6
