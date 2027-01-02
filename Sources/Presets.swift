@@ -1026,12 +1026,17 @@ final class PresetMemory: ObservableObject {
     @Published private(set) var rules: [String: String] {  // "song:<id>" or "artist:<name>" → preset name
         didSet { UserDefaults.standard.set(rules, forKey: "presetRules") }
     }
+    /// Readable names for pinned rules, so the manager can show a song title instead of an opaque id.
+    private var ruleLabels: [String: String] {
+        didSet { UserDefaults.standard.set(ruleLabels, forKey: "presetRuleLabels") }
+    }
     private var usual: StyleValues?  // the look to go back to after a song with its own preset
     private var applied: StyleValues?
 
     private init() {
         favourites = Set(UserDefaults.standard.stringArray(forKey: "favouritePresets") ?? [])
         rules = UserDefaults.standard.dictionary(forKey: "presetRules") as? [String: String] ?? [:]
+        ruleLabels = UserDefaults.standard.dictionary(forKey: "presetRuleLabels") as? [String: String] ?? [:]
     }
 
     func toggleFavourite(_ name: String) {
@@ -1059,11 +1064,44 @@ final class PresetMemory: ObservableObject {
         let key = artist ? artistKey(track) : songKey(track)
         if rules[key] != nil {
             rules[key] = nil
+            ruleLabels[key] = nil
         } else if let name = Presets.current() {
             rules[key] = name
+            ruleLabels[key] = artist ? track.artist : "\(track.title) — \(track.artist)"
             // This look now belongs to the pin, so the next ordinary song goes back to the usual one.
             if usual == nil { usual = Style.shared.v }
             applied = Style.shared.v
+        }
+    }
+
+    /// Removes one pinned rule, e.g. from the Pinned Looks manager in Settings.
+    func unpin(_ key: String) {
+        rules[key] = nil
+        ruleLabels[key] = nil
+    }
+
+    /// A readable name for a pinned rule; older rules without a stored label fall back to their key.
+    func label(for key: String) -> String {
+        if let saved = ruleLabels[key], !saved.isEmpty { return saved }
+        if key.hasPrefix("artist:") { return String(key.dropFirst(7)) }
+        if key.hasPrefix("song:") {
+            if let track = NowPlaying.shared.track, songKey(track) == key { return "\(track.title) — \(track.artist)" }
+            return "Song " + String(key.dropFirst(5))
+        }
+        return key
+    }
+
+    /// All pinned rules, sorted by the name shown to the user.
+    var pinnedRules: [(key: String, preset: String)] {
+        rules.map { (key: $0.key, preset: $0.value) }
+            .sorted { label(for: $0.key).localizedCaseInsensitiveCompare(label(for: $1.key)) == .orderedAscending }
+    }
+
+    /// Keeps favourites and pins pointing at a custom preset after it is renamed.
+    func renamePreset(from old: String, to new: String) {
+        if favourites.remove(old) != nil { favourites.insert(new) }
+        if rules.values.contains(old) {
+            rules = rules.mapValues { $0 == old ? new : $0 }
         }
     }
 
@@ -1176,6 +1214,20 @@ final class PresetStore: ObservableObject {
     func delete(_ name: String) {
         custom.removeAll { $0.name == name }
     }
+
+    /// Renames one of your presets, refusing names already used by a built-in or another custom preset.
+    @discardableResult
+    func rename(_ old: String, to new: String) -> Bool {
+        let name = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != old,
+              !custom.contains(where: { $0.name == name }),
+              !Presets.builtIn.contains(where: { $0.name == name }),
+              let index = custom.firstIndex(where: { $0.name == old }) else { return false }
+        let saved = custom[index]
+        custom[index] = CustomPreset(name: name, values: saved.values)
+        PresetMemory.shared.renamePreset(from: old, to: name)
+        return true
+    }
 }
 
 /// Grid of preset cards for the Settings window, plus saving and deleting your own.
@@ -1201,12 +1253,19 @@ struct PresetPicker: View {
                         card(item.name, item.symbol, blurbs[item.name] ?? "Your look", item.values)
                             .overlay(alignment: .topTrailing) {
                                 if custom.contains(item.name) && section.name == "Your Presets" {
-                                    Button { store.delete(item.name) } label: {
-                                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                    HStack(spacing: 4) {
+                                        Button { rename(item.name) } label: {
+                                            Image(systemName: "pencil.circle.fill").foregroundStyle(.secondary)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help("Rename this preset")
+                                        Button { store.delete(item.name) } label: {
+                                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help("Delete this preset")
                                     }
-                                    .buttonStyle(.plain)
                                     .padding(6)
-                                    .help("Delete this preset")
                                 }
                             }
                     }
@@ -1227,6 +1286,29 @@ struct PresetPicker: View {
     private func save() {
         store.save(newName, style.v)
         newName = ""
+    }
+
+    private func rename(_ old: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Rename preset"
+        alert.informativeText = "Favourites and pinned looks follow the new name."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.stringValue = old
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let new = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if new == old { return }
+        if !store.rename(old, to: new) {
+            let warning = NSAlert()
+            warning.messageText = "That name is already used"
+            warning.informativeText = "Choose a name that isn't a built-in preset or another custom preset."
+            warning.addButton(withTitle: "OK")
+            warning.runModal()
+        }
     }
 
     private func card(_ name: String, _ symbol: String, _ blurb: String, _ values: StyleValues) -> some View {

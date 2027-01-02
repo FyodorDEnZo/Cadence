@@ -130,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var timer: Timer?
     private var previewEnd: DispatchWorkItem?
+    private var pauseWork: DispatchWorkItem?
     private var sleepAssertion: IOPMAssertionID = 0
     private var subscriptions = Set<AnyCancellable>()
 
@@ -178,18 +179,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.resizeOverlay() }
             .store(in: &subscriptions)
-        Publishers.CombineLatest3(player.$locked, player.$isPlaying, style.$v)
+        Publishers.CombineLatest4(player.$locked, player.$isPlaying, player.$paused, style.$v)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateKeepAwake() }
             .store(in: &subscriptions)
         // The controls window only takes clicks while the bar is actually showing.
-        Publishers.CombineLatest4(player.$locked, player.$active, player.$previewing.combineLatest(player.$idleShowing), style.$v)
+        Publishers.CombineLatest4(player.$locked, player.$active,
+                                  Publishers.CombineLatest3(player.$previewing, player.$idleShowing, player.$paused), style.$v)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
                 let showing = self.style.v.stageFooter && self.player.stageVisible(self.style.v)
                 self.controls?.ignoresMouseEvents = !showing
                 if !showing { HoverState.shared.hovering = false }
+            }
+            .store(in: &subscriptions)
+        // The menu bar title follows the current song and playing state when the setting is on.
+        NotificationCenter.default.addObserver(self, selector: #selector(menuBarTitlePreferenceChanged),
+                                               name: .cadenceMenuBarTitleChanged, object: nil)
+        Publishers.CombineLatest(player.$track, player.$isPlaying)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] values in
+                self?.updateStatusItemTitle(track: values.0, playing: values.1)
             }
             .store(in: &subscriptions)
 
@@ -212,6 +223,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         distributed.addObserver(forName: .init("local.cadence.preview"), object: nil, queue: .main) { [weak self] _ in
             self?.preview()
+        }
+        distributed.addObserver(forName: .init("local.cadence.pause"), object: nil, queue: .main) { [weak self] _ in
+            self?.togglePause()
         }
         // Scripts can open the lyrics editor and Settings too.
         distributed.addObserver(forName: .init("local.cadence.editlyrics"), object: nil, queue: .main) { [weak self] _ in
@@ -255,7 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Stops the display sleeping on the lock screen while lyrics are playing there.
     private func updateKeepAwake() {
         let s = style.v
-        let wanted = s.keepAwake && s.showOnLockScreen && player.isPlaying && player.locked
+        let wanted = s.keepAwake && s.showOnLockScreen && player.isPlaying && player.locked && !player.paused
         if wanted && sleepAssertion == 0 {
             IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
                                         IOPMAssertionLevel(kIOPMAssertionLevelOn),
@@ -345,6 +359,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let update = item("Update Available…", #selector(showUpdate))
         update.isHidden = true
         menu.addItem(update)
+        menu.addItem(item("Pause Cadence for 1 Hour", #selector(togglePause)))
+        menu.addItem(.separator())
         menu.addItem(item("Show on Lock Screen", #selector(toggleLockScreen)))
         menu.addItem(item("Show on Desktop", #selector(toggleDesktop)))
         menu.addItem(item("Live Wallpaper on Desktop", #selector(toggleWallpaper)))
@@ -379,9 +395,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hearing.isHidden = true
         menu.addItem(hearing)
         menu.addItem(item("Edit Lyrics…", #selector(openLyricsEditor)))
+        menu.addItem(item("Copy Current Lyric Line", #selector(copyCurrentLyric)))
         menu.addItem(item("Search Lyrics Again", #selector(reloadLyrics)))
         menu.addItem(item("Set Up YouTube…", #selector(youTubeSetup)))
         menu.addItem(item("Launch at Login", #selector(toggleLogin)))
+        menu.addItem(item("Copy Diagnostics…", #selector(copyDiagnostics)))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Cadence", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
@@ -514,6 +532,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.isHidden = version == nil
             entry.title = "Update Available: Cadence \(version ?? "")…"
         }
+        for entry in menu.items where entry.action == #selector(togglePause) {
+            entry.title = player.paused ? "Resume Cadence" : "Pause Cadence for 1 Hour"
+        }
+        for entry in menu.items where entry.action == #selector(copyCurrentLyric) {
+            entry.isHidden = player.track == nil || player.lyrics.isEmpty
+        }
         for entry in menu.items where entry.action == #selector(explainAudio) {
             entry.isHidden = !(style.v.audioReactive && player.isPlaying && AudioPulse.shared.health() != .fine
                                && AudioPulse.shared.health() != .notRunning)
@@ -571,6 +595,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleEdgeLight() { style.v.edgeGlow.toggle() }
     @objc private func toggleShuffle() { style.v.shuffleLooks.toggle() }
     @objc private func toggleIdle() { IdleLyrics.enabled.toggle() }
+
+    /// Hides every Cadence surface for an hour without changing the saved settings, or resumes early.
+    @objc private func togglePause() {
+        if player.paused {
+            resumeCadence()
+        } else {
+            player.paused = true
+            // Hide a preview or away-mode screensaver immediately; explicit preview still works while paused.
+            player.previewing = false
+            player.idleShowing = false
+            previewEnd?.cancel()
+            Log.write("paused cadence for 1 hour")
+            pauseWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.resumeCadence() }
+            pauseWork = work
+            // Wall-clock time, so an hour spent asleep counts as an hour.
+            DispatchQueue.main.asyncAfter(wallDeadline: .now() + 3600, execute: work)
+        }
+    }
+
+    private func resumeCadence() {
+        pauseWork?.cancel()
+        pauseWork = nil
+        guard player.paused else { return }
+        player.paused = false
+        Log.write("resumed cadence")
+    }
+
+    @objc private func menuBarTitlePreferenceChanged() {
+        updateStatusItemTitle()
+    }
+
+    /// Keeps the menu bar compact unless the optional song title is on and music is playing.
+    private func updateStatusItemTitle(track: Track? = nil, playing: Bool? = nil) {
+        guard let button = statusItem?.button else { return }
+        let current = track ?? player.track
+        let isPlaying = playing ?? player.isPlaying
+        let enabled = UserDefaults.standard.bool(forKey: MenuBarTitle.defaultsKey)
+        guard enabled, isPlaying, let current else {
+            button.imagePosition = .imageOnly
+            button.title = ""
+            button.toolTip = nil
+            statusItem.length = NSStatusItem.squareLength
+            return
+        }
+        let full = "\(current.title) — \(current.artist)"
+        let short = full.count > 28 ? String(full.prefix(27)) + "…" : full
+        button.imagePosition = .imageLeft
+        button.title = short
+        button.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        button.toolTip = full
+        statusItem.length = NSStatusItem.variableLength
+    }
 
     @objc private func openWelcome() {
         welcome.show(preview: { [weak self] in self?.preview() },
@@ -630,6 +707,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func previewStage() { preview() }
     @objc private func reloadLyrics() { player.reloadLyrics() }
 
+    @objc private func copyCurrentLyric() {
+        guard let line = player.currentLyricLine() else { NSSound.beep(); return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(line, forType: .string)
+        Log.write("copied current lyric line")
+    }
+
     /// How to let each browser that's refusing run Cadence's JavaScript.
     @objc private func youTubeSetup() {
         let browsers = YouTube.blocked.isEmpty ? YouTube.browsers.filter { $0.bundleID == "com.google.Chrome" } : YouTube.blocked
@@ -645,6 +729,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func pinSong() { PresetMemory.shared.togglePin(player.track, artist: false) }
     @objc private func pinArtist() { PresetMemory.shared.togglePin(player.track, artist: true) }
+
+    /// Copies a short summary plus the latest log lines, then offers the GitHub issues page.
+    @objc private func copyDiagnostics() {
+        var lines: [String] = []
+        lines.append("Cadence \(UpdateChecker.current)")
+        lines.append("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        lines.append("Architecture: \(Power.isIntel ? "Intel" : "Apple silicon")")
+        if let track = player.track {
+            lines.append("Track: \(track.title) — \(track.artist) [\(track.id)]")
+            lines.append(String(format: "Playback: %@, %.1f s of %.1f s",
+                                player.isPlaying ? "playing" : "paused", player.position(at: Date()), player.duration))
+            let id = track.id
+            lines.append(String(format: "Timing: nudge %+.2f s, tapped=%@, auto-sync excluded=%@, auto offset %+.2f s",
+                                SongTiming.shared.offset(id), SongTiming.shared.isTapped(id) ? "yes" : "no",
+                                SongTiming.shared.isAutoSyncExcluded(id) ? "yes" : "no", AutoSync.shared.offset))
+        } else {
+            lines.append("Track: none")
+        }
+        lines.append("Lyrics: \(player.lyrics.count) lines, untimed=\(player.untimed), status=\(player.status.isEmpty ? "-" : player.status)")
+        let health: String
+        switch AudioPulse.shared.health() {
+        case .fine: health = "fine"
+        case .notRunning: health = "not running"
+        case .noAudio: health = "no audio"
+        case .silent: health = "silent"
+        }
+        lines.append("Audio: \(health), output delay \(Int(player.outputDelay * 1000)) ms")
+        lines.append("AutoSync: enabled=\(style.v.autoSync), learn=\(style.v.learnTiming)")
+        lines.append("YouTube blocked: \(YouTube.blocked.map(\.name).joined(separator: ", "))")
+        lines.append("")
+        lines.append("--- Cadence.log (last 80 lines) ---")
+        lines.append(Log.tail(80))
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
+        Log.write("diagnostics copied")
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Diagnostics copied"
+        alert.informativeText = "Paste this into a GitHub issue or send it with a bug report. It includes the last 80 lines of Cadence's log; review it before sharing."
+        alert.addButton(withTitle: "Open Issues Page")
+        alert.addButton(withTitle: "Done")
+        if alert.runModal() == .alertFirstButtonReturn {
+            NSWorkspace.shared.open(URL(string: "https://github.com/FyodorDEnZo/Cadence/issues/new")!)
+        }
+    }
 
     // MARK: This song's timing
 

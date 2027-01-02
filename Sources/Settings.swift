@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 struct FontGallery: View {
@@ -40,11 +41,21 @@ struct SettingsView: View {
     @ObservedObject private var clips = ClipRecorder.shared
     @ObservedObject private var player = NowPlaying.shared
     @ObservedObject private var timing = SongTiming.shared
+    @ObservedObject private var memory = PresetMemory.shared
     @AppStorage(UpdateChecker.defaultsKey) private var checkForUpdates = true
     @AppStorage(Power.lightOnIntelKey) private var lightOnIntel = true
     @AppStorage(IdleLyrics.enabledKey) private var idleLyrics = false
     @AppStorage(IdleLyrics.minutesKey) private var idleMinutes = 2
     @AppStorage(ClipRecorder.markKey) private var clipMark = true
+    @AppStorage(MenuBarTitle.defaultsKey) private var showSongInMenuBar = false
+    @State private var confirm: ConfirmAction?
+    @State private var downloadedSongs = 0
+    @State private var downloadedBytes: Int64 = 0
+
+    private enum ConfirmAction: String, Identifiable {
+        case resetAll, clearDownloads
+        var id: String { rawValue }
+    }
 
     var body: some View {
         // Four tabs, so each page stays short.
@@ -55,6 +66,7 @@ struct SettingsView: View {
                     Toggle("Shuffle: each new song gets a different favourite look", isOn: $style.v.shuffleLooks)
                     PresetPicker()
                 }
+                pinnedLooks
                 lockScreen
                 away
                 clipSection
@@ -93,8 +105,15 @@ struct SettingsView: View {
                 nowPlaying
             Section("Sync") {
                 if let id = player.track?.id {
-                    slider("This song", Binding(get: { timing.offset(id) }, set: { timing.set($0, for: id) }),
-                           -3...3) { String(format: "%+.2f s", $0) }
+                    timingRow("This song", Binding(get: { timing.offset(id) }, set: { timing.set($0, for: id) }),
+                              -3...3) { String(format: "%+.2f s", $0) }
+                    Toggle("Don't auto-adjust this song's timing", isOn: Binding(
+                        get: { timing.isAutoSyncExcluded(id) },
+                        set: { excluded in
+                            timing.setAutoSyncExcluded(excluded, for: id)
+                            if excluded { AutoSync.shared.forget(id) }
+                        }))
+                        .help("Leaves this song's timing to you and any manual nudge. Auto-sync and learned timing skip it.")
                     HStack {
                         Button("Tap to sync this song…") {
                             DistributedNotificationCenter.default().post(name: .init("local.cadence.tapsync"), object: nil)
@@ -107,7 +126,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                slider("All songs", $style.v.offset, -3...3) { String(format: "%+.1f s", $0) }
+                timingRow("All songs", $style.v.offset, -3...3) { String(format: "%+.1f s", $0) }
                 Toggle("Auto-fix timing from the audio", isOn: $style.v.autoSync)
                 Toggle("Match my headphones' delay", isOn: $style.v.matchOutput)
                 Toggle("Learn each song's timing as it plays", isOn: $style.v.learnTiming)
@@ -122,14 +141,116 @@ struct SettingsView: View {
                     Toggle("Keep my edited lyrics in iCloud Drive (shared with my other Macs)", isOn: $style.v.syncLyrics)
                     Toggle("Show a translation under lyrics in another language", isOn: $style.v.translate)
                 }
+                Section("Downloaded lyrics") {
+                    LabeledContent("Stored") {
+                        Text(downloadedSongs == 0 ? "None"
+                             : "\(downloadedSongs) song\(downloadedSongs == 1 ? "" : "s"), \(ByteCountFormatter.string(fromByteCount: downloadedBytes, countStyle: .file))")
+                    }
+                    Button("Clear Downloaded Lyrics…", role: .destructive) { confirm = .clearDownloads }
+                        .disabled(downloadedSongs == 0 && downloadedBytes == 0)
+                    Text("Removes downloaded and learned lyric files so they'll be fetched again. Your edited lyrics and tap-synced timings are kept.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Troubleshooting") {
+                    HStack {
+                        Button("Show Log in Finder") { revealLog() }
+                        Button("Show Tapped Lyrics Folder") { NSWorkspace.shared.open(timing.tappedDirectory) }
+                    }
+                    Text("Both stay on this Mac.").font(.caption).foregroundStyle(.secondary)
+                }
                 Section {
-                    Button("Reset all settings") { style.v = StyleValues() }
+                    Button("Reset All Settings…", role: .destructive) { confirm = .resetAll }
                 }
             }
             .formStyle(.grouped)
             .tabItem { Label("Timing", systemImage: "timer") }
         }
         .frame(width: 560, height: 760)
+        .onAppear { refreshDownloadStats() }
+        .onReceive(player.$track) { _ in refreshDownloadStats() }
+        .alert(item: $confirm) { action in
+            switch action {
+            case .resetAll:
+                return Alert(title: Text("Reset all settings?"),
+                             message: Text("This restores every look, lyrics, sync and desktop option to its defaults. Your custom presets, favourites, pinned looks, per-song timing, edited or tapped lyrics, downloaded lyric files and separate clip, away and update settings are kept."),
+                             primaryButton: .destructive(Text("Reset")) { style.v = StyleValues() },
+                             secondaryButton: .cancel())
+            case .clearDownloads:
+                return Alert(title: Text("Clear downloaded lyrics?"),
+                             message: Text("Removes downloaded and learned lyric files so they'll be fetched again. Your edited lyrics and tap-synced timings are kept."),
+                             primaryButton: .destructive(Text("Clear")) { clearDownloadedLyrics() },
+                             secondaryButton: .cancel())
+            }
+        }
+    }
+
+    private var pinnedLooks: some View {
+        Section("Pinned looks") {
+            let pins = memory.pinnedRules
+            if pins.isEmpty {
+                Text("Pin a look to a song or artist from the menu: Always Use This Preset for This Song / Artist.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(pins, id: \.key) { rule in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(memory.label(for: rule.key)).lineLimit(1)
+                            Text(rule.key.hasPrefix("artist:") ? "Artist" : "Song")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(rule.preset).lineLimit(1).foregroundStyle(.secondary)
+                        Button("Unpin") { memory.unpin(rule.key) }.controlSize(.small)
+                    }
+                }
+            }
+        }
+    }
+
+    private func timingRow(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>,
+                           step: Double = 0.1, _ label: @escaping (Double) -> String) -> some View {
+        LabeledContent(title) {
+            VStack(alignment: .trailing, spacing: 4) {
+                HStack(spacing: 8) {
+                    Slider(value: value, in: range).frame(width: 180)
+                    Text(label(value.wrappedValue)).monospacedDigit().frame(width: 64, alignment: .trailing)
+                }
+                HStack(spacing: 6) {
+                    Button("−0.1 s") { adjust(value, by: -step, range: range) }.controlSize(.small)
+                    Button("+0.1 s") { adjust(value, by: step, range: range) }.controlSize(.small)
+                    Button("Reset to 0") { value.wrappedValue = 0 }
+                        .controlSize(.small)
+                        .disabled(abs(value.wrappedValue) < 0.005)
+                }
+            }
+        }
+    }
+
+    private func adjust(_ value: Binding<Double>, by delta: Double, range: ClosedRange<Double>) {
+        let next = min(max(value.wrappedValue + delta, range.lowerBound), range.upperBound)
+        value.wrappedValue = (next * 100).rounded() / 100
+    }
+
+    private func refreshDownloadStats() {
+        let stats = LyricsStore.stats()
+        downloadedSongs = stats.songs
+        downloadedBytes = stats.bytes
+    }
+
+    private func clearDownloadedLyrics() {
+        LyricsStore.clearDownloaded()
+        player.forgetCachedLyrics()
+        refreshDownloadStats()
+        Log.write("cleared downloaded lyrics")
+    }
+
+    private func revealLog() {
+        let url = Log.fileURL
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(url.deletingLastPathComponent())
+        }
     }
 
     private var nowPlaying: some View {
@@ -434,6 +555,14 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var desktop: some View {
+        Section("Menu bar") {
+            Toggle("Show the song title beside the 🎤 while music is playing", isOn: $showSongInMenuBar)
+                .onChange(of: showSongInMenuBar) { _, _ in
+                    NotificationCenter.default.post(name: .cadenceMenuBarTitleChanged, object: nil)
+                }
+            Text("Keeps the menu bar icon compact when off.").font(.caption).foregroundStyle(.secondary)
+        }
+
         Section("Live wallpaper") {
             Toggle("Lock-screen look as the desktop wallpaper while music plays", isOn: $style.v.liveWallpaper)
             Text("Fills every screen behind your windows and icons, and goes back to your own wallpaper when the music stops.")

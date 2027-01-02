@@ -14,6 +14,12 @@ final class SongTiming: ObservableObject {
     /// Stored as file names, not song ids: ids are mapped to file names lossily (':' and '/' both become '_'),
     /// so rebuilding ids from names misreads ids that already contain an underscore.
     @Published private(set) var tappedFiles: Set<String> = []
+    /// Songs the user asked AutoSync and learned timing to leave alone, independent of manual nudges.
+    @Published private(set) var autoSyncExcluded: Set<String> {
+        didSet { UserDefaults.standard.set(Array(autoSyncExcluded), forKey: "autoSyncExcluded") }
+    }
+
+    var tappedDirectory: URL { folder }
 
     private let folder: URL = {
         let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -26,6 +32,7 @@ final class SongTiming: ObservableObject {
         offsets = UserDefaults.standard.dictionary(forKey: "songOffsets") as? [String: Double] ?? [:]
         let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         tappedFiles = Set(files.filter { $0.hasSuffix(".lrc") })
+        autoSyncExcluded = Set(UserDefaults.standard.stringArray(forKey: "autoSyncExcluded") ?? [])
     }
 
     func offset(_ id: String?) -> Double {
@@ -45,6 +52,16 @@ final class SongTiming: ObservableObject {
     func isManual(_ id: String?) -> Bool {
         guard let id else { return false }
         return offsets[id] != nil || isTapped(id)
+    }
+
+    /// Whether auto-sync and learned timing should skip this song entirely.
+    func isAutoSyncExcluded(_ id: String?) -> Bool {
+        guard let id else { return false }
+        return autoSyncExcluded.contains(id)
+    }
+
+    func setAutoSyncExcluded(_ excluded: Bool, for id: String) {
+        if excluded { autoSyncExcluded.insert(id) } else { autoSyncExcluded.remove(id) }
     }
 
     /// Whether this song has tapped timing. Comparing through the file name always works, where recovering the id

@@ -4,20 +4,48 @@ import SwiftUI
 // MARK: - Log (~/Library/Logs/Cadence.log)
 
 enum Log {
-    private static let url = FileManager.default.homeDirectoryForCurrentUser
+    static let fileURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Logs/Cadence.log")
+    private static let lock = NSLock()
+    private static let maxBytes = 1_000_000  // roll over at about 1 MB, keeping one previous file
 
     static func write(_ message: String) {
         let line = "\(Date()) \(message)\n"
         guard let data = line.data(using: .utf8) else { return }
-        if let handle = try? FileHandle(forWritingTo: url) {
+        lock.lock(); defer { lock.unlock() }
+        rotateIfNeeded()
+        if let handle = try? FileHandle(forWritingTo: fileURL) {
             handle.seekToEndOfFile()
             handle.write(data)
             try? handle.close()
         } else {
-            try? data.write(to: url)
+            try? data.write(to: fileURL)
         }
     }
+
+    private static func rotateIfNeeded() {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+              let size = attributes[.size] as? NSNumber, size.intValue >= maxBytes else { return }
+        let previous = fileURL.appendingPathExtension("1")
+        try? FileManager.default.removeItem(at: previous)
+        try? FileManager.default.moveItem(at: fileURL, to: previous)
+    }
+
+    /// The last lines of the log, for diagnostics.
+    static func tail(_ maxLines: Int) -> String {
+        lock.lock(); defer { lock.unlock() }
+        guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return "" }
+        return text.split(separator: "\n").suffix(maxLines).joined(separator: "\n")
+    }
+}
+
+/// Where the menu bar title preference is stored (a system choice, not part of a saved look).
+enum MenuBarTitle {
+    static let defaultsKey = "showSongInMenuBar"
+}
+
+extension Notification.Name {
+    static let cadenceMenuBarTitleChanged = Notification.Name("local.cadence.menubarTitleChanged")
 }
 
 // MARK: - Players (Spotify / Apple Music via AppleScript; YouTube in YouTube.swift)
@@ -716,6 +744,22 @@ enum LyricsStore {
             try? FileManager.default.removeItem(at: backupFile(id))
         }
     }
+
+    /// How many downloaded lyrics and how much disk they (and their flags) use.
+    static func stats() -> (songs: Int, bytes: Int64) {
+        let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        let songs = items.filter { $0.pathExtension == "lrc" }.count
+        let bytes = items.reduce(Int64(0)) { total, url in
+            total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return (songs, bytes)
+    }
+
+    /// Removes only the downloaded cache folder; edited lyrics (`UserLyrics`) and tapped timings live elsewhere.
+    static func clearDownloaded() {
+        guard let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
+        for url in items { try? FileManager.default.removeItem(at: url) }
+    }
 }
 
 enum LRC {
@@ -953,6 +997,7 @@ final class NowPlaying: ObservableObject {
     @Published var locked = false
     @Published var previewing = false  // shows the lock-screen view on the desktop briefly
     @Published var idleShowing = false  // the lock-screen view as a screensaver, while you're away (IdleLyrics)
+    @Published var paused = false  // "Pause Cadence": hide every surface without changing the saved settings
 
     // Position is interpolated between polls so animation runs at full frame rate.
     private var basePosition = 0.0
@@ -1217,6 +1262,22 @@ final class NowPlaying: ObservableObject {
 
     func isEstimated(_ id: String) -> Bool { untimedIDs.contains(id) }
     func forgetCached(_ id: String) { if track?.id != id { cache[id] = nil } }
+
+    /// Empties the in-memory downloaded-lyrics cache after the files have been cleared from disk. The song on
+    /// screen keeps its current lyrics until the next change, so clearing the cache doesn't blank the lock screen.
+    func forgetCachedLyrics() {
+        cache.removeAll()
+        untimedIDs.removeAll()
+    }
+
+    /// The lyric line being sung (or the nearest one), for "Copy Current Lyric Line".
+    func currentLyricLine(at date: Date = Date()) -> String? {
+        let time = lyricTime(at: date)
+        guard let line = lyrics.last(where: { $0.start <= time && !$0.words.isEmpty })
+                ?? lyrics.first(where: { !$0.words.isEmpty }) else { return nil }
+        let text = line.words.map(\.text).joined(separator: " ")
+        return text.isEmpty ? nil : text
+    }
 
     private let artworkQueue = DispatchQueue(label: "cadence.artwork", qos: .userInitiated)
     private let artworkSession: URLSession = {

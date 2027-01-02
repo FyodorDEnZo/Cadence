@@ -612,7 +612,7 @@ struct DesktopEdgeGlow: View {
     var body: some View {
         let s = style.v
         let visible = s.edgeGlow && s.edgeDesktop && player.isPlaying && !player.locked && !player.previewing
-            && !player.idleShowing
+            && !player.idleShowing && !player.paused
         TimelineView(.animation(minimumInterval: 1 / power.backdropFPS, paused: !visible)) { context in
             if visible { EdgeGlow(time: player.lyricTime(at: context.date), date: context.date) }
         }
@@ -867,6 +867,7 @@ struct OverlayView: View {
     var body: some View {
         let s = style.v
         let visible = s.showOnDesktop && player.isPlaying && !player.locked && !player.previewing && !player.idleShowing
+            && !player.paused
         TimelineView(.animation(paused: !visible)) { context in
             VStack(alignment: s.horizontal, spacing: 14) {
                 if s.showHeader, let track = player.track {
