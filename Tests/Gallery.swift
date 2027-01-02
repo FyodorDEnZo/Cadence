@@ -72,6 +72,8 @@ func registerFonts() {
     /// list <site> <community> — writes looks.json
     /// draw <site> <community> <part> <parts> [--again] — draws missing previews (all with --again), sharing the work
     /// stage <folder> <part> <parts> [slugs…] — draws the home page's looks
+    /// cover <file> — draws the album cover on the home page's desktop
+    /// choir <folder> <part> <parts> — draws every look singing the home page's lines, small, for its wall
     /// accept <submission> <author> <community> — checks a submitted look and files it
     static func run(_ args: [String]) -> Bool {
         do {
@@ -95,13 +97,21 @@ func registerFonts() {
             case "stage":
                 registerFonts()
                 let part = Int(args[2])!, parts = Int(args[3])!
-                let shapes = [("wide", CGSize(width: 1440, height: 900), CGFloat(1600.0 / 1440)), ("tall", CGSize(width: 720, height: 1280), CGFloat(1))]
-                let jobs = stage.flatMap { look in shapes.map { (look, $0) } }
-                for (k, (look, shape)) in jobs.enumerated() where k % parts == part && (args.count < 5 || args[4...].contains(slug(look.name))) {
+                for (k, look) in stage.filter(\.film).enumerated() where k % parts == part && (args.count < 5 || args[4...].contains(slug(look.name))) {
                     let preset = Presets.builtIn.first { $0.name == look.name }!
                     try record(CustomPreset(name: look.name, values: preset.values(keeping: StyleValues())), art: cover(look.cover), lyrics: pitch,
-                               start: 18, seconds: 8, fps: 30, points: shape.1, scale: shape.2, quality: look.name == "Halftone" ? 35 : 28, still: 3.4,
-                               to: URL(fileURLWithPath: args[1]).appendingPathComponent("\(slug(look.name))-\(shape.0)"))
+                               start: 18, seconds: 8, fps: 30, points: CGSize(width: 1440, height: 900), scale: 1600.0 / 1440, quality: 28, still: 3.4,
+                               to: URL(fileURLWithPath: args[1]).appendingPathComponent("\(slug(look.name))-wide"))
+                }
+            case "cover":
+                try NSBitmapImageRep(cgImage: picture(Cover(kind: 0), CGSize(width: 640, height: 640), 2.5)!)
+                    .representation(using: .jpeg, properties: [.compressionFactor: 0.75])?.write(to: URL(fileURLWithPath: args[1]))
+            case "choir":
+                registerFonts()
+                let out = URL(fileURLWithPath: args[1]), part = Int(args[2])!, parts = Int(args[3])!
+                for (k, entry) in builtIn.enumerated() where k % parts == part {
+                    try record(entry.look, art: cover(k), lyrics: pitch, start: 18, seconds: 8, fps: 30, points: CGSize(width: 1120, height: 700),
+                               scale: 2 / 7, quality: 16, still: 3.4, to: out.appendingPathComponent(String(format: "%03d", k)))
                 }
             case "accept":
                 let entry = try accept(String(contentsOfFile: args[1], encoding: .utf8), by: args[2], into: URL(fileURLWithPath: args[3]))
@@ -192,9 +202,10 @@ func registerFonts() {
                    quality: 30, still: 1.15, to: site.appendingPathComponent("previews/\(entry.slug)"))
     }
 
-    /// The looks on the home page's stage, with the cover each one wears there.
-    static let stage: [(name: String, cover: Int)] = [
-        ("Northern Lights", 3), ("Cut & Paste", 2), ("Chrome", 0), ("Camcorder", 0), ("Silk", 2), ("Halftone", 1), ("Diary", 2), ("Film Roll", 3),
+    /// The looks on the home page, with the cover each one wears there: most sing on its Mac, one is only on a card.
+    static let stage: [(name: String, cover: Int, film: Bool)] = [
+        ("Camcorder", 0, true), ("Northern Lights", 3, true), ("Cut & Paste", 2, true), ("Chrome", 0, true), ("Silk", 2, true), ("Film Roll", 3, true),
+        ("Halftone", 1, false),
     ]
 
     /// The home page's words: four bars at 120 beats a minute, a word to a beat, sung round and round. Every look
