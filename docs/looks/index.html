@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-look="cut-paste">
+<html lang="en" class="night">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -12,54 +12,53 @@
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../site.css">
 <style>
-nav.top{position:static}
-header{padding:clamp(36px,6vw,90px) var(--side) clamp(30px,4vw,56px);display:flex;flex-wrap:wrap;gap:20px 60px;align-items:end;justify-content:space-between}
-header h1.big{font-size:calc(clamp(74px,15vw,230px)*var(--size));line-height:.9}
-header p{max-width:27em;font-size:19px}
+header{padding:clamp(40px,7vw,110px) var(--side) clamp(30px,4vw,60px);display:flex;flex-wrap:wrap;gap:20px 60px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(84px,17vw,300px);letter-spacing:-.06em;line-height:.8}
+header p{max-width:24em;font-size:20px;color:var(--soft)}
 /* search and categories stay in reach while you scroll */
-.tools{position:sticky;top:0;z-index:4;background:var(--bg);border-block:1px solid var(--rule);padding:12px var(--side);display:flex;gap:16px;align-items:center}
-#q{flex:0 0 260px;height:48px;padding:0 16px;border:1.5px solid var(--ink);border-radius:6px;background:none}
+.tools{position:sticky;top:0;z-index:4;background:var(--paper);padding:12px var(--side);display:flex;gap:16px;align-items:center}
+#q{flex:0 0 260px;height:48px;padding:0 20px;border:0;border-radius:99px;background:#1d1c22}
 #q::placeholder{color:var(--soft);opacity:1}
 #groups{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:4px}
-#groups button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:6px;background:none;font-weight:600;font-size:16px}
-#groups button:hover{background:var(--lift)}
-#groups button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#groups button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:99px;background:none;font-weight:600;font-size:16px}
+#groups button:hover{background:#1d1c22}
+#groups button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 main{padding:0 var(--side) 90px}
-.set{padding-top:clamp(50px,6vw,90px)}
-.set h2{font-size:calc(clamp(32px,4.4vw,66px)*var(--size))}
-.set ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:44px 24px;padding:28px 0 0;list-style:none}
+.set{padding-top:clamp(44px,5vw,80px)}
+.set h2{font-size:clamp(28px,3vw,46px)}
+.set ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:40px 20px;padding:24px 0 0;list-style:none}
 .look{scroll-margin:110px}
-.shot{position:relative;aspect-ratio:8/5;border-radius:8px;overflow:hidden;background:var(--lift);transition:transform .35s cubic-bezier(.2,.9,.2,1)}
-.look:hover .shot{transform:scale(1.02) rotate(calc(var(--tilt)*.5))}
-.look:target .shot{box-shadow:0 0 0 5px var(--mark)}
+.shot{position:relative;aspect-ratio:8/5;border-radius:12px;overflow:hidden;background:#17161b;transition:transform .4s cubic-bezier(.2,.9,.2,1)}
+.look:hover .shot{transform:scale(1.025)}
+.look:target .shot{box-shadow:0 0 0 4px #fff}
 .shot img,.shot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .shot video{opacity:0;transition:opacity .25s}.shot video.on{opacity:1}
 .row{display:flex;justify-content:space-between;align-items:start;gap:16px;margin-top:14px}
-.row h3{font-weight:800;font-size:20px;line-height:1.3}
+.row h3{font-weight:700;font-size:20px;line-height:1.3;letter-spacing:-.01em}
 .row h3 a{text-decoration:none}.row h3 a:hover{text-decoration:underline}
-.about{color:var(--soft);font-size:16px;line-height:1.45;margin-top:2px}
+.about{color:var(--soft);font-size:16px;line-height:1.4;margin-top:2px}
 .add{flex:none;min-height:44px;padding:0 20px;font-size:16px}
 .none{padding:80px 0 120px;font-size:20px}
 /* browsers can't say whether the app opened, so help is offered either way */
-#help{position:fixed;z-index:20;left:50%;bottom:22px;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));background:var(--ink);color:var(--bg);border-radius:10px;padding:18px 58px 18px 22px;font-size:16px;box-shadow:0 18px 50px #0006}
+#help{position:fixed;z-index:20;left:50%;bottom:22px;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));background:#fff;color:#0b0b0d;border-radius:18px;padding:18px 58px 18px 22px;font-size:16px;box-shadow:0 18px 50px #000a}
 #help a,#help button.link{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0}
-#help .x{position:absolute;right:6px;top:6px;width:44px;height:44px;background:none;border:0;font-size:24px}
-.yours{background:var(--mark);color:var(--on)}
-.yours p{max-width:36em;margin-top:22px}
+#help .x{position:absolute;right:8px;top:8px;width:44px;height:44px;background:none;border:0;font-size:24px}
+.yours{background:#fff;color:#0b0b0d;padding:clamp(70px,9vw,150px) var(--side)}
+.yours h2{font-size:clamp(44px,7.4vw,130px);letter-spacing:-.05em;line-height:.9}
+.yours p{max-width:34em;margin-top:24px;font-size:20px}
 @media(max-width:760px){.tools{flex-direction:column;align-items:stretch;gap:6px}#q{flex:none}header p{font-size:17px}}
 </style>
-<script>try{const l=localStorage.look;if(/^[a-z-]+$/.test(l||""))document.documentElement.dataset.look=l}catch{}</script>
 </head>
 <body>
 <nav class="top" aria-label="Main">
   <a class="name" href="../">Cadence</a>
   <a class="wide" href="../#faq">Questions</a>
-  <a href="https://github.com/FyodorDEnZo/Cadence">GitHub</a>
-  <a href="../#get">Download</a>
+  <a class="wide" href="https://github.com/FyodorDEnZo/Cadence">GitHub</a>
+  <a class="go" href="../#get">Download</a>
 </nav>
 
 <header>
-  <h1 class="big">Looks</h1>
+  <h1>Looks</h1>
   <p>All free. Press Add and Cadence opens, and asks before it changes anything.</p>
 </header>
 
@@ -74,8 +73,8 @@ main{padding:0 var(--side) 90px}
   <noscript><p class="none">This page needs JavaScript to show the looks.</p></noscript>
 </main>
 
-<section class="yours band">
-  <h2 class="big">Made one yourself?</h2>
+<section class="yours">
+  <h2>Made one yourself?</h2>
   <p>Set up a look you like in Cadence, then choose Settings › Send This Look to the Website. It appears here with your GitHub name once it's approved.</p>
 </section>
 
@@ -84,7 +83,7 @@ main{padding:0 var(--side) 90px}
   <b id="asked"></b> Nothing happened? You need <a href="../#get">Cadence 1.4 or later</a>, or you can <button class="link" id="save">download the look</button> and open the file.
 </div>
 
-<footer><div class="row" style="border:0"><span>The songs and covers in these previews are made up</span><a href="../">Home</a><a href="https://github.com/FyodorDEnZo/Cadence">GitHub</a></div></footer>
+<footer><span>The songs and covers in these previews are made up</span><a href="../">Home</a><a href="https://github.com/FyodorDEnZo/Cadence">GitHub</a></footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -185,7 +184,7 @@ fetch('looks.json').then(r => { if (!r.ok) throw r.status; return r.json(); }).t
   sets = names.map(name => {
     const set = make('section', 'set'), list = make('ul');
     list.append(...cards.filter(c => c.item.group === name).map(c => c.box));
-    set.append(make('h2', 'big', name), list);
+    set.append(make('h2', '', name), list);
     return set;
   });
   $('grid').append(...sets);

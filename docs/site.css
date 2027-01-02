@@ -1,63 +1,32 @@
-/* Cadence's website. The whole page wears one of Cadence's looks: data-look on <html> picks its colours and type. */
-@font-face{font-family:Manrope;src:url(fonts/Manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
-@font-face{font-family:Anton;src:url(fonts/Anton-Regular.woff2) format("woff2");font-display:swap}
-@font-face{font-family:Syne;src:url(fonts/Syne.woff2) format("woff2");font-weight:400 800;font-display:swap}
-@font-face{font-family:Unbounded;src:url(fonts/Unbounded.woff2) format("woff2");font-weight:200 900;font-display:swap}
-@font-face{font-family:"DM Serif Display";src:url(fonts/DMSerifDisplay-Regular.woff2) format("woff2");font-display:swap}
-@font-face{font-family:"Archivo Black";src:url(fonts/ArchivoBlack-Regular.woff2) format("woff2");font-display:swap}
-@font-face{font-family:Poppins;src:url(fonts/Poppins-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
-@font-face{font-family:Caveat;src:url(fonts/Caveat.woff2) format("woff2");font-weight:400 700;font-display:swap}
-@font-face{font-family:"Playfair Display";src:url(fonts/PlayfairDisplay.woff2) format("woff2");font-weight:400 900;font-display:swap}
-
-@property --bg{syntax:"<color>";inherits:true;initial-value:#ff9db3}
-@property --ink{syntax:"<color>";inherits:true;initial-value:#1c0d13}
-@property --mark{syntax:"<color>";inherits:true;initial-value:#ffd23f}
-@property --on{syntax:"<color>";inherits:true;initial-value:#1c0d13}
-
-/* --size and --lead even out typefaces that run large, small, tall or wide */
-:root{--bg:#ff9db3;--ink:#1c0d13;--mark:#ffd23f;--on:#1c0d13;--face:Anton,Impact,sans-serif;--weight:400;--size:1.08;--lead:1.02;--track:0;--tilt:-1.6deg;color-scheme:light;
---soft:color-mix(in oklab,var(--ink) 78%,var(--bg));--rule:color-mix(in oklab,var(--ink) 24%,var(--bg));--lift:color-mix(in oklab,var(--ink) 9%,var(--bg));
---side:max(24px,4.4vw);transition:--bg .7s,--ink .7s,--mark .7s,--on .7s}
-:root[data-look=northern-lights]{--bg:#05232c;--ink:#e8fbf5;--mark:#63f0c9;--on:#04231f;--face:Syne,sans-serif;--weight:800;--size:.94;--lead:1;--track:-.02em;--tilt:0deg;color-scheme:dark}
-:root[data-look=chrome]{--bg:#860d0b;--ink:#fff0ec;--mark:#e3e6ff;--on:#3c0403;--face:Unbounded,sans-serif;--weight:700;--size:.74;--lead:1.08;--track:-.03em;--tilt:0deg;color-scheme:dark}
-:root[data-look=silk]{--bg:#fbdde5;--ink:#331920;--mark:#d52e10;--on:#fff6f4;--face:"DM Serif Display",Georgia,serif;--weight:400;--size:1.02;--lead:1;--track:-.01em;--tilt:-2deg;color-scheme:light}
-:root[data-look=halftone]{--bg:#0a567a;--ink:#fffce4;--mark:#f6e867;--on:#08283a;--face:"Archivo Black",Impact,sans-serif;--weight:400;--size:.84;--lead:1.02;--track:-.03em;--tilt:0deg;color-scheme:dark}
-:root[data-look=camcorder]{--bg:#3a2758;--ink:#fdf4dc;--mark:#ffe27a;--on:#2a1a44;--face:Poppins,Arial,sans-serif;--weight:700;--size:.86;--lead:1.06;--track:-.03em;--tilt:0deg;color-scheme:dark}
-:root[data-look=diary]{--bg:#161616;--ink:#fafafa;--mark:#fafafa;--on:#161616;--face:Caveat,cursive;--weight:700;--size:1.24;--lead:.9;--track:-.01em;--tilt:-1deg;color-scheme:dark}
-:root[data-look=film-roll]{--bg:#0e3a2f;--ink:#fff4dd;--mark:#ffb580;--on:#2e1507;--face:"Playfair Display",Georgia,serif;--weight:600;--size:.94;--lead:1.04;--track:-.02em;--tilt:0deg;color-scheme:dark}
-
+/* Cadence's website. One typeface, black and white: all the colour comes from the screens. */
+@font-face{font-family:Figtree;src:url(fonts/Figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{--ink:#0b0b0d;--paper:#fff;--soft:#56565e;--rule:#dcdce0;--side:max(20px,3.4vw,env(safe-area-inset-left,0px));color-scheme:light}
+.night{--ink:#f6f5f8;--paper:#08080b;--soft:#a3a2ab;--rule:#2b2a31;color-scheme:dark}
 *{box-sizing:border-box;margin:0;min-width:0}
 [hidden]{display:none!important}
-html{scroll-behavior:smooth;scroll-padding-top:90px;-webkit-text-size-adjust:100%}
-body{background:var(--bg);color:var(--ink);font:500 17px/1.55 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--paper);color:var(--ink);font:500 18px/1.5 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
 a{color:inherit;text-underline-offset:.22em;text-decoration-thickness:1px}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
-img,video{max-width:100%;display:block}
-::selection{background:var(--mark);color:var(--on)}
-:focus-visible{outline:3px solid var(--mark);outline-offset:3px;border-radius:4px}
-.skip{position:absolute;left:-999px;z-index:9;background:var(--ink);color:var(--bg);padding:12px 18px}
-.skip:focus{left:12px;top:12px}
-.big{font-family:var(--face);font-weight:var(--weight);letter-spacing:var(--track);line-height:var(--lead);text-wrap:balance}
-h1.big{font-size:calc(clamp(40px,6vw,92px)*var(--size))}
-h2.big{font-size:calc(clamp(42px,7.4vw,118px)*var(--size))}
-h3.big{font-size:calc(clamp(30px,3.6vw,54px)*var(--size))}
-.band{padding:clamp(84px,11vw,180px) var(--side)}
+img,video,canvas{display:block}
+img{max-width:100%}
+:focus-visible{outline:3px solid #2f7bff;outline-offset:3px;border-radius:6px}
+h1,h2,h3{font-weight:800;letter-spacing:-.035em;line-height:1;text-wrap:balance}
 .soft{color:var(--soft)}
-
-.go{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 26px;background:var(--mark);color:var(--on);font-weight:700;font-size:17px;text-decoration:none;border:0;border-radius:6px;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
-.go:hover{transform:translateY(-3px) rotate(var(--tilt))}
-.go:active{transform:none}
-.quiet{background:none;color:inherit;box-shadow:inset 0 0 0 1.5px currentColor}
-
-nav.top{position:absolute;z-index:5;inset:0 0 auto;display:flex;align-items:center;gap:30px;padding:20px var(--side);font-weight:600;font-size:16px}
+.skip{position:absolute;left:-999px;z-index:99;background:var(--ink);color:var(--paper);padding:12px 18px}
+.skip:focus{left:12px;top:12px}
+.go{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:0 28px;background:var(--ink);color:var(--paper);font-weight:700;font-size:18px;text-decoration:none;border:0;border-radius:99px;white-space:nowrap;transition:transform .25s cubic-bezier(.2,.9,.2,1)}
+.go:hover{transform:scale(1.04)}
+.go:active{transform:scale(.97)}
+.go.quiet{background:none;color:inherit;box-shadow:inset 0 0 0 1.5px currentColor}
+.go:focus-visible{border-radius:99px}
+nav.top{display:flex;align-items:center;gap:28px;padding:18px var(--side);font-weight:600;font-size:17px}
 nav.top a{text-decoration:none;padding:10px 0}
-nav.top a:not(.name):hover{text-decoration:underline}
-nav.top .name{font-family:var(--face);font-weight:var(--weight);font-size:calc(27px*var(--size));letter-spacing:var(--track);margin-right:auto;line-height:1}
-
-footer{padding:0 var(--side);overflow:hidden}
-footer .row{display:flex;flex-wrap:wrap;gap:10px 28px;padding:26px 0;border-top:1px solid var(--rule);font-size:15px}
-footer .row span{margin-right:auto}
-
-@media(max-width:640px){body{font-size:16px}nav.top{gap:18px;font-size:15px}nav.top .wide{display:none}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}:root,*{transition:none!important;animation:none!important}}
+nav.top a:not(.name,.go):hover{text-decoration:underline}
+nav.top .name{font-weight:800;font-size:23px;letter-spacing:-.03em;margin-right:auto}
+nav.top .go{min-height:44px;padding:0 20px;font-size:16px}
+footer{display:flex;flex-wrap:wrap;gap:10px 28px;padding:30px var(--side) 36px;border-top:1px solid var(--rule);font-size:16px;color:var(--soft)}
+footer>:first-child{margin-right:auto}
+@media(max-width:640px){body{font-size:17px}nav.top{gap:18px;padding-block:12px;font-size:16px}nav.top .wide{display:none}footer>:first-child{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
