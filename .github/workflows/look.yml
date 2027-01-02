@@ -1,0 +1,52 @@
+# Puts a look someone sent on the website once the owner approves it, by adding the "approved" label to its issue.
+# Only people with write access can add labels, so nothing is published without one.
+name: Add a look
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+
+concurrency: looks  # one at a time, so two approvals can't trip over each other
+
+jobs:
+  add:
+    if: github.event.label.name == 'approved' && contains(github.event.issue.labels.*.name, 'look')
+    runs-on: macos-26
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.issue.number }}
+      # The form as it was when approved; an edit made afterwards doesn't count. These stay in the environment and
+      # a file, never in a command, because anyone can write anything in an issue.
+      BODY: ${{ github.event.issue.body }}
+      AUTHOR: ${{ github.event.issue.user.login }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Check and draw the look
+        run: |
+          command -v ffmpeg >/dev/null || brew install --quiet ffmpeg
+          printf '%s' "$BODY" > "$RUNNER_TEMP/submission.txt"
+          if ! scripts/gallery.sh accept "$RUNNER_TEMP/submission.txt" "$AUTHOR" > "$RUNNER_TEMP/result.txt" 2>&1; then
+            cat "$RUNNER_TEMP/result.txt"
+            { echo "This look couldn't be added yet:"; echo; head -c 600 "$RUNNER_TEMP/result.txt" | sed 's/^/    /'; } > "$RUNNER_TEMP/comment.md"
+            gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/comment.md"
+            gh issue edit "$NUMBER" --remove-label approved
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/result.txt"
+      - name: Publish
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add community docs/looks
+          git commit -m "Add a look from #$NUMBER"
+          git push
+          # A push made by a workflow doesn't rebuild the website by itself.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          gh issue close "$NUMBER" --comment "Added, thank you! It'll be on https://fyodordenzo.github.io/Cadence/looks/ in a few minutes."

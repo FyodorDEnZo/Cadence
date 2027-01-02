@@ -285,6 +285,14 @@ enum LRCLib {
         var found: Found?
         var plain: String?
         var failure: String?
+
+        /// The same answer with where it came from noted in the lyrics.
+        func from(_ source: String) -> Answer {
+            guard case .timed(let lrc, let rank)? = found else { return self }
+            var answer = self
+            answer.found = .timed(LRC.named(lrc, source), rank)
+            return answer
+        }
     }
 
     private enum Reply {
@@ -319,10 +327,10 @@ enum LRCLib {
                     let readings = [track] + track.alternates
                     var titles = Set<String>()
                     for reading in readings {
-                        group.addTask { await lrcLib(reading) }
+                        group.addTask { await lrcLib(reading).from("LRCLIB") }
                         if Style.shared.v.lyricsBackup {
-                            if titles.insert(key(clean(reading.title))).inserted { group.addTask { await netEase(reading) } }
-                            group.addTask { await kuGou(reading) }
+                            if titles.insert(key(clean(reading.title))).inserted { group.addTask { await netEase(reading).from("NetEase") } }
+                            group.addTask { await kuGou(reading).from("KuGou") }
                         }
                     }
                     if Style.shared.v.lyricsBackup {
@@ -480,17 +488,21 @@ enum LRCLib {
         var line: String?
         // Several entries can share a song, and only some have word timing.
         for song in matches.prefix(4) {
-            var lyric = URLComponents(string: "https://music.163.com/api/song/lyric/v1")!
-            lyric.queryItems = [URLQueryItem(name: "id", value: String(song.id)), URLQueryItem(name: "lv", value: "1"),
-                                URLQueryItem(name: "yv", value: "1"), URLQueryItem(name: "kv", value: "1")]
-            guard case .found(let reply) = await fetch(netEaseRequest(lyric.url!)),
-                  let found = try? JSONDecoder().decode(NetEaseLyric.self, from: reply) else { continue }
-            if let raw = found.yrc?.lyric, let lrc = LRC.fromWordTimed(raw).flatMap(withoutCredits) {
-                return Answer(found: .timed(tagged(lrc, song.duration / 1000, track), .wordTimed))
-            }
-            line = line ?? found.lrc?.lyric.flatMap(withoutCredits).map { tagged($0, song.duration / 1000, track) }
+            guard let lrc = await netEaseLyric(song.id) else { continue }
+            if lrc.contains("<") { return Answer(found: .timed(tagged(lrc, song.duration / 1000, track), .wordTimed)) }
+            line = line ?? tagged(lrc, song.duration / 1000, track)
         }
         return Answer(found: line.map { .timed($0, .backup) })
+    }
+
+    /// One NetEase song's lyrics, timed by word when it has that.
+    private static func netEaseLyric(_ id: Int) async -> String? {
+        var lyric = URLComponents(string: "https://music.163.com/api/song/lyric/v1")!
+        lyric.queryItems = [URLQueryItem(name: "id", value: String(id)), URLQueryItem(name: "lv", value: "1"),
+                            URLQueryItem(name: "yv", value: "1"), URLQueryItem(name: "kv", value: "1")]
+        guard case .found(let reply) = await fetch(netEaseRequest(lyric.url!)),
+              let found = try? JSONDecoder().decode(NetEaseLyric.self, from: reply) else { return nil }
+        return found.yrc?.lyric.flatMap(LRC.fromWordTimed).flatMap(withoutCredits) ?? found.lrc?.lyric.flatMap(withoutCredits)
     }
 
     /// KuGou's lyric search, also undocumented. A strong second opinion on Western songs.
@@ -507,23 +519,124 @@ enum LRCLib {
         }
         let candidates = (try? JSONDecoder().decode(KuGouSearch.self, from: data))?.candidates ?? []
         for match in candidates.filter({ sameSong($0.song, $0.singer, $0.duration.map { $0 / 1000 }, as: track) }).prefix(2) {
-            var lyric = URLComponents(string: "https://lyrics.kugou.com/download")!
-            lyric.queryItems = [URLQueryItem(name: "ver", value: "1"), URLQueryItem(name: "client", value: "pc"),
-                                URLQueryItem(name: "id", value: match.id), URLQueryItem(name: "accesskey", value: match.accesskey),
-                                URLQueryItem(name: "fmt", value: "lrc"), URLQueryItem(name: "charset", value: "utf8")]
-            guard case .found(let reply) = await fetch(netEaseRequest(lyric.url!)),
-                  let content = (try? JSONDecoder().decode(KuGouLyric.self, from: reply))?.content,
-                  let bytes = Data(base64Encoded: content), let text = String(data: bytes, encoding: .utf8) else { continue }
-            // The first line is usually "Title - Artist" rather than anything sung.
-            let title = key(clean(track.title))
-            let lines = text.components(separatedBy: .newlines).filter { line in
-                !(line.contains(" - ") && key(line).contains(title))
-            }
-            if let lrc = withoutCredits(lines.joined(separator: "\n")) {
+            if let lrc = await kuGouLyric(match, title: track.title) {
                 return Answer(found: .timed(tagged(lrc, match.duration.map { $0 / 1000 }, track), .backup))
             }
         }
         return Answer()
+    }
+
+    private static func kuGouLyric(_ match: KuGouSearch.Candidate, title: String) async -> String? {
+        var lyric = URLComponents(string: "https://lyrics.kugou.com/download")!
+        lyric.queryItems = [URLQueryItem(name: "ver", value: "1"), URLQueryItem(name: "client", value: "pc"),
+                            URLQueryItem(name: "id", value: match.id), URLQueryItem(name: "accesskey", value: match.accesskey),
+                            URLQueryItem(name: "fmt", value: "lrc"), URLQueryItem(name: "charset", value: "utf8")]
+        guard case .found(let reply) = await fetch(netEaseRequest(lyric.url!)),
+              let content = (try? JSONDecoder().decode(KuGouLyric.self, from: reply))?.content,
+              let bytes = Data(base64Encoded: content), let text = String(data: bytes, encoding: .utf8) else { return nil }
+        // The first line is usually "Title - Artist" rather than anything sung.
+        let title = key(clean(title))
+        let lines = text.components(separatedBy: .newlines).filter { line in
+            !(line.contains(" - ") && key(line).contains(title))
+        }
+        return withoutCredits(lines.joined(separator: "\n"))
+    }
+
+    // MARK: Choosing by hand
+
+    /// Lyrics found for a title and artist you typed, to pick from.
+    struct Choice: Identifiable {
+        let id = UUID()
+        let source: String
+        let title: String
+        let artist: String
+        let length: Double
+        let lrc: String
+        let rank: Rank
+
+        /// The first words sung, to tell whether it's the right song.
+        var opening: String {
+            LRC.parse(lrc).lazy.filter { !$0.words.isEmpty }.prefix(2)
+                .map { $0.words.map(\.text).joined(separator: " ") }.joined(separator: " / ")
+        }
+    }
+
+    /// Everything the sources have under a title and artist, closest in length to the song first. Looser than the
+    /// automatic search, because you can see what each one is. Also says which sources couldn't be asked.
+    static func choices(title: String, artist: String, for track: Track) async -> (found: [Choice], failures: [String]) {
+        typealias Batch = (found: [Choice], failure: String?)
+        let wanted = key(clean(title))
+        func near<T>(_ items: [T], _ length: (T) -> Double?) -> [T] {
+            items.sorted { abs((length($0) ?? 0) - track.duration) < abs((length($1) ?? 0) - track.duration) }
+        }
+        func choice(_ source: String, _ title: String?, _ artist: String?, _ length: Double?, _ lrc: String) -> Choice {
+            Choice(source: source, title: title ?? "", artist: artist ?? "", length: length ?? 0,
+                   lrc: LRC.named(tagged(lrc, length, track), source), rank: Rank.of(lrc, fromBackup: source != "LRCLIB"))
+        }
+        var all: [Choice] = []
+        var failures: [String] = []
+        await withTaskGroup(of: Batch.self) { group in
+            group.addTask {
+                var query = ["track_name": title]
+                if !artist.isEmpty { query["artist_name"] = artist }
+                let reply = await request("search", query)
+                if case .failed = reply { return ([], "LRCLIB") }
+                guard case .found(let data) = reply else { return ([], nil) }
+                let items = ((try? JSONDecoder().decode([Item].self, from: data)) ?? [])
+                    .filter { !LRC.parse($0.syncedLyrics ?? "").isEmpty }
+                return (near(items, \.duration).prefix(8).map {
+                    choice("LRCLIB", $0.trackName, $0.artistName, $0.duration, $0.syncedLyrics ?? "")
+                }, nil)
+            }
+            if Style.shared.v.lyricsBackup {
+                group.addTask {
+                    var search = URLComponents(string: "https://music.163.com/api/search/get")!
+                    search.queryItems = [URLQueryItem(name: "s", value: "\(title) \(artist)"), URLQueryItem(name: "type", value: "1"),
+                                         URLQueryItem(name: "limit", value: "20")]
+                    let reply = await fetch(netEaseRequest(search.url!))
+                    if case .failed = reply { return ([], "NetEase") }
+                    guard case .found(let data) = reply else { return ([], nil) }
+                    // It sometimes answers with songs that have nothing to do with what was asked.
+                    let songs = ((try? JSONDecoder().decode(NetEaseSearch.self, from: data))?.result?.songs ?? [])
+                        .filter { key($0.name).contains(wanted) }
+                    var found: [Choice] = []
+                    for song in near(songs, { $0.duration / 1000 }).prefix(4) {
+                        guard let lrc = await netEaseLyric(song.id) else { continue }
+                        found.append(choice("NetEase", song.name, song.artists.map(\.name).joined(separator: ", "), song.duration / 1000, lrc))
+                    }
+                    return (found, nil)
+                }
+                group.addTask {
+                    var search = URLComponents(string: "https://lyrics.kugou.com/search")!
+                    search.queryItems = [URLQueryItem(name: "ver", value: "1"), URLQueryItem(name: "man", value: "yes"),
+                                         URLQueryItem(name: "client", value: "pc"), URLQueryItem(name: "hash", value: ""),
+                                         URLQueryItem(name: "keyword", value: "\(title) \(artist)"),
+                                         URLQueryItem(name: "duration", value: String(Int(track.duration * 1000)))]
+                    let reply = await fetch(netEaseRequest(search.url!))
+                    if case .failed = reply { return ([], "KuGou") }
+                    guard case .found(let data) = reply else { return ([], nil) }
+                    let matches = ((try? JSONDecoder().decode(KuGouSearch.self, from: data))?.candidates ?? [])
+                        .filter { key($0.song ?? "").contains(wanted) }
+                    var found: [Choice] = []
+                    for match in near(matches, { $0.duration.map { $0 / 1000 } }).prefix(3) {
+                        guard let lrc = await kuGouLyric(match, title: title) else { continue }
+                        found.append(choice("KuGou", match.song, match.singer, match.duration.map { $0 / 1000 }, lrc))
+                    }
+                    return (found, nil)
+                }
+            }
+            for await batch in group {
+                all += batch.found
+                if let failure = batch.failure { failures.append(failure) }
+            }
+        }
+        return (different(near(all, \.length)), failures.sorted())
+    }
+
+    /// Leaves out copies: the same words at the same times are one choice, whoever has them.
+    static func different(_ choices: [Choice]) -> [Choice] {
+        var seen = Set<[Int]>()
+        return choices.filter { seen.insert(LRC.parse($0.lrc).map { Int(($0.start * 10).rounded()) }).inserted }
     }
 
     /// Free words-only lyrics, as a last resort.
@@ -612,7 +725,7 @@ enum LRCLib {
         return tagged(candidates[best].lrc, length, track)
     }
 
-    private static func clean(_ title: String) -> String {
+    static func clean(_ title: String) -> String {
         var t = title
         if let dash = t.range(of: " - ") { t = String(t[..<dash.lowerBound]) }
         if let paren = t.range(of: " (") { t = String(t[..<paren.lowerBound]) }
@@ -763,6 +876,20 @@ enum LyricsStore {
 }
 
 enum LRC {
+    /// Notes where lyrics came from in the lyrics themselves, so it stays with them. Not a timestamp, so nothing
+    /// that reads the lines sees it.
+    static func named(_ lrc: String, _ source: String) -> String { "[source:\(source)]\n" + lrc }
+
+    static func source(_ lrc: String) -> String? {
+        guard let first = lrc.split(separator: "\n").first, first.hasPrefix("[source:"), first.hasSuffix("]") else { return nil }
+        return String(first.dropFirst(8).dropLast())
+    }
+
+    /// The lyrics without that note, for showing in the editor.
+    static func unnamed(_ lrc: String) -> String {
+        source(lrc) == nil ? lrc : lrc.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().joined(separator: "\n")
+    }
+
     private static let lineTag = try! NSRegularExpression(pattern: #"\[(\d+):(\d+(?:[.:]\d+)?)\]"#)
     private static let wordTag = try! NSRegularExpression(pattern: #"<(\d+):(\d+(?:[.:]\d+)?)>"#)
 
@@ -1173,6 +1300,39 @@ final class NowPlaying: ObservableObject {
                        lines: lyrics, untimed: untimed)
         reloadLyrics()
         replaced = keep ?? before
+    }
+
+    /// Uses lyrics you picked from the list, which nothing replaces later. Going back works the same as after a search.
+    func use(_ choice: LRCLib.Choice, for song: Track) {
+        guard let track, track.id == song.id, !hasOwnLyrics else { return }
+        let keep = canUndoSearch ? replaced : lyrics.isEmpty ? nil
+            : Replaced(id: track.id, saved: LyricsStore.load(track.id), backup: LyricsStore.isBackup(track.id),
+                       lines: lyrics, untimed: untimed)
+        searches[track.id, default: 0] += 1
+        untimedIDs.remove(track.id)
+        LyricsStore.remove(track.id)
+        LyricsStore.save(choice.lrc, for: track.id)
+        LyricsStore.markChecked(track.id)
+        cache[track.id] = nil
+        loadLyrics(track)
+        replaced = keep
+        Log.write("using lyrics picked from \(choice.source)")
+    }
+
+    /// Whether the song shows lyrics you wrote or timed yourself, which beat any downloaded ones.
+    var hasOwnLyrics: Bool {
+        guard let id = track?.id else { return false }
+        return UserLyrics.has(id) || SongTiming.shared.isTapped(id)
+    }
+
+    /// Where the lyrics showing now came from, in words; nil without any.
+    var lyricsSource: String? {
+        guard let id = track?.id, !lyrics.isEmpty else { return nil }
+        if UserLyrics.has(id) { return "Your own edit" }
+        if SongTiming.shared.isTapped(id) { return "Timed by you" }
+        if untimed { return "Words only, timing estimated" }
+        guard let saved = LyricsStore.load(id) else { return "Downloaded" }
+        return (LRC.source(saved) ?? "Downloaded") + (saved.contains("<") ? ", timed word by word" : "")
     }
 
     /// Puts back the lyrics from before the last search.

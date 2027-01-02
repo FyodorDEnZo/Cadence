@@ -1,0 +1,37 @@
+name: Send a look to the website
+description: Share a look you made in Cadence with everyone
+title: "Look: "
+labels: [look]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The easy way: set up your look in Cadence, then choose **Settings › Send This Look to the Website…** and this form fills itself in.
+        Once it's approved, it appears at https://fyodordenzo.github.io/Cadence/looks/ with your GitHub name.
+  - type: input
+    id: name
+    attributes:
+      label: Name
+      description: Up to 40 characters, and not one that's on the website already.
+    validations:
+      required: true
+  - type: input
+    id: about
+    attributes:
+      label: Describe it
+      description: A few words, like "Warm film frames, magazine type".
+  - type: textarea
+    id: code
+    attributes:
+      label: Look code
+      description: Filled in by Cadence. It holds the look's settings and nothing about your Mac or your music.
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Before you send it
+      options:
+        - label: Anyone may use this look, and it can be shown with my GitHub name.
+          required: true

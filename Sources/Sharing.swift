@@ -68,13 +68,59 @@ enum LookFile {
         open(url)
     }
 
-    /// Asks before adding anything, since a file can arrive from anywhere.
+    /// The look as text that fits in a link or a form: the same JSON, in the web's version of base64.
+    static func code(_ preset: CustomPreset) throws -> String {
+        let json = try JSONSerialization.jsonObject(with: encode(preset))
+        return try JSONSerialization.data(withJSONObject: json, options: .sortedKeys).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    static func decode(code: String) throws -> CustomPreset {
+        var text = code.filter { !$0.isWhitespace }
+            .replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        guard text.count <= 20_000 else { throw Problem.unreadable }
+        text += String(repeating: "=", count: (4 - text.count % 4) % 4)
+        guard let data = Data(base64Encoded: text) else { throw Problem.unreadable }
+        return try decode(data)
+    }
+
+    /// The code in a cadence://add?look=… link, or nil for any other link.
+    static func code(in url: URL) -> String? {
+        guard url.scheme?.lowercased() == "cadence", url.host?.lowercased() == "add" else { return nil }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "look" }?.value ?? ""
+    }
+
+    /// A look Cadence already has, in the lists or not: the same name and the same settings.
+    static func known(_ look: CustomPreset) -> Presets.Item? {
+        Presets.library(keeping: StyleValues()).first { $0.name == look.name && $0.values.inRange == look.values }
+    }
+
+    private static var asking = false  // a page can open many links; only one question is up at a time
+
+    /// A look from a file. Always asks first, since a file can arrive from anywhere.
     static func open(_ url: URL) {
-        NSApp.activate(ignoringOtherApps: true)
-        do {
+        offer {
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             guard size <= maxBytes else { throw Problem.unreadable }
-            let look = try decode(Data(contentsOf: url))
+            return try decode(Data(contentsOf: url))
+        }
+    }
+
+    /// A look from a link on the website (or anywhere else, so this asks too).
+    static func open(code: String) { offer { try decode(code: code) } }
+
+    private static func offer(_ read: () throws -> CustomPreset) {
+        guard !asking else { return }
+        asking = true
+        defer { asking = false }
+        NSApp.activate(ignoringOtherApps: true)
+        do {
+            let look = try read()
+            if let known = known(look) {
+                offer(known)
+                return
+            }
             let name = freeName(look.name, taken: taken)
             let alert = NSAlert()
             alert.messageText = "Add “\(name)” to your presets?"
@@ -90,6 +136,43 @@ enum LookFile {
         } catch {
             explain(error)
         }
+    }
+
+    /// One of Cadence's own looks joins the lists under its own name, rather than as a copy.
+    private static func offer(_ look: Presets.Item) {
+        let listed = Presets.all(keeping: Style.shared.v).contains { $0.name == look.name }
+        let alert = NSAlert()
+        alert.messageText = listed ? "You already have “\(look.name)”" : "Add “\(look.name)” to your presets?"
+        alert.informativeText = listed ? "It's in 🎤 › Presets." : "You'll find it in 🎤 › Presets › More Looks."
+        alert.addButton(withTitle: listed ? "Use It Now" : "Add and Use")
+        if !listed { alert.addButton(withTitle: "Add") }
+        alert.addButton(withTitle: "Cancel")
+        let answer = alert.runModal()
+        guard answer == .alertFirstButtonReturn || (!listed && answer == .alertSecondButtonReturn) else { return }
+        PresetMemory.shared.add(look.name)
+        if answer == .alertFirstButtonReturn {
+            Presets.pick(look.name, look.symbol, look.values.keepingSystemSettings(from: Style.shared.v))
+        }
+        Log.write("added a look from the library")
+    }
+
+    /// Suggests a look for the website: a form on GitHub, filled in, for its owner to send and Cadence's to approve.
+    static func submit(_ preset: CustomPreset) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        if let known = known(preset) ?? (try? decode(encode(preset))).flatMap(known) {
+            alert.messageText = "“\(known.name)” is already on the website"
+            alert.informativeText = "Change it first: another background, lyric style, font or colour. Then give it a name and send it."
+            alert.runModal()
+            return
+        }
+        alert.messageText = "Send “\(preset.name)” to the website?"
+        alert.informativeText = "This opens a form on GitHub with your look filled in. You need a free GitHub account, and your look and GitHub name will be public. It goes on the website once it's approved."
+        alert.addButton(withTitle: "Open the Form")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard let code = try? code(preset) else { return }
+        NSWorkspace.shared.open(Website.form(name: preset.name, code: code))
     }
 
     private static func explain(_ error: Error) {
@@ -143,6 +226,22 @@ extension Presets {
             }
         }
         return byName + others
+    }
+}
+
+// MARK: - The website
+
+enum Website {
+    static let looks = URL(string: "https://fyodordenzo.github.io/Cadence/looks/")!
+
+    /// The form in .github/ISSUE_TEMPLATE/submit_look.yml, with its boxes filled in.
+    static func form(name: String, code: String) -> URL {
+        var form = URLComponents(string: "https://github.com/FyodorDEnZo/Cadence/issues/new")!
+        form.queryItems = [URLQueryItem(name: "template", value: "submit_look.yml"), URLQueryItem(name: "title", value: "Look: \(name)"),
+                           URLQueryItem(name: "name", value: name), URLQueryItem(name: "code", value: code)]
+        // URLComponents leaves "+" alone, which GitHub reads as a space.
+        form.percentEncodedQuery = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return form.url!
     }
 }
 

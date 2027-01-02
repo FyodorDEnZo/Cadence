@@ -124,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var edgeGlow: EdgeGlowWindow?
     private var wallpapers: [WallpaperWindow] = []
     private var lyricsEditor: LyricsEditorWindow?
+    private var lyricsFinder: LyricsFinderWindow?
     private var lyricCard: LyricCardWindow?
     private var settings: NSWindow?
     private let welcome = Welcome()
@@ -235,6 +236,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Scripts can open the lyrics editor and Settings too.
         distributed.addObserver(forName: .init("local.cadence.editlyrics"), object: nil, queue: .main) { [weak self] _ in
             self?.openLyricsEditor()
+        }
+        distributed.addObserver(forName: .init("local.cadence.findlyrics"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.openLyricsFinder() }
         }
         distributed.addObserver(forName: .init("local.cadence.settings"), object: nil, queue: .main) { [weak self] _ in
             self?.openSettings()
@@ -411,6 +415,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Edit Lyrics…", #selector(openLyricsEditor)))
         menu.addItem(item("Copy Current Lyric Line", #selector(copyCurrentLyric)))
         menu.addItem(item("Search Lyrics Again", #selector(reloadLyrics)))
+        menu.addItem(item("Find Other Lyrics…", #selector(openLyricsFinder)))
         menu.addItem(item("Go Back to the Last Lyrics", #selector(undoSearch)))
         menu.addItem(item("Set Up YouTube…", #selector(youTubeSetup)))
         menu.addItem(item("Launch at Login", #selector(toggleLogin)))
@@ -474,7 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             submenu.addItem(.separator())
         }
-        for group in Presets.grouped {
+        for group in Presets.shown(keeping: style.v) {
             let parent = NSMenuItem(title: group.name, action: nil, keyEquivalent: "")
             parent.image = NSImage(systemSymbolName: group.symbol, accessibilityDescription: nil)
             let menu = NSMenu()
@@ -499,11 +504,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         submenu.addItem(.separator())
         submenu.addItem(item("Save Current Look as Preset…", #selector(savePreset)))
+        submenu.addItem(item("Get More Looks…", #selector(getMoreLooks)))
     }
 
     @objc private func pickPreset(_ sender: NSMenuItem) {
         if let values = sender.representedObject as? StyleValues { style.v = values }
     }
+
+    @objc private func getMoreLooks() { NSWorkspace.shared.open(Website.looks) }
 
     @objc private func savePreset() {
         NSApp.activate(ignoringOtherApps: true)
@@ -552,6 +560,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         for entry in menu.items where entry.action == #selector(copyCurrentLyric) || entry.action == #selector(openLyricCard) {
             entry.isHidden = player.track == nil || player.lyrics.isEmpty
+        }
+        for entry in menu.items where entry.action == #selector(openLyricsFinder) {
+            entry.isHidden = player.track == nil
+            entry.toolTip = player.lyricsSource.map { "Lyrics now: \($0)" }
         }
         for entry in menu.items where entry.action == #selector(undoSearch) { entry.isHidden = !player.canUndoSearch }
         for entry in menu.items where entry.action == #selector(shareLastClip) { entry.isHidden = ClipRecorder.shared.last == nil }
@@ -782,6 +794,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.async { [weak self] in
             for url in urls {
                 if url.isFileURL { LookFile.open(url); continue }
+                if let code = LookFile.code(in: url) { LookFile.open(code: code); continue }
                 switch CadenceLink(url) {
                 case .preview: self?.preview()
                 case .pause: self?.togglePause()
@@ -948,6 +961,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openLyricsEditor() {
         if lyricsEditor == nil { lyricsEditor = LyricsEditorWindow() }
         lyricsEditor?.open()
+    }
+
+    @MainActor @objc private func openLyricsFinder() {
+        if lyricsFinder == nil { lyricsFinder = LyricsFinderWindow() }
+        lyricsFinder?.open()
     }
 
     @objc private func openTapSyncWords() { startTapSync(byWord: true) }
